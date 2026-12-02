@@ -51,21 +51,35 @@
       color: #fff; font-size: 1rem; cursor: pointer;
     }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .meta { align-self: flex-start; max-width: 85%; font-size: 0.8rem; color: var(--muted); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+    .chip { border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; }
+    .chip.policy { border-color: #7c5cd6; } .chip.order { border-color: #2f9e6e; } .chip.action { border-color: #d68a1e; }
+    details summary { cursor: pointer; }
+    table { border-collapse: collapse; margin-top: 4px; }
+    td { padding: 2px 10px 2px 0; }
+    .approval { align-self: flex-start; border: 1px solid #d68a1e; border-radius: 12px; padding: 10px 14px; max-width: 85%; }
+    .approval button { margin: 8px 8px 0 0; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--text); cursor: pointer; }
+    .approval button.ok { background: #2f9e6e; color: #fff; border: 0; }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
       <h1>Order Ops Agent</h1>
-      <p>Ask about Contoso order policies. Answers come only from the policy document.</p>
+      <p>A supervisor agent routes each question to a policy agent (RAG), an orders agent (Cosmos DB)
+        and an actions agent. Actions need your approval before anything changes. Sample orders: ORD-1001 to ORD-1008.</p>
     </header>
 
     <div id="log" aria-live="polite"></div>
 
     <div class="samples">
       <button type="button">Can I refund an order delivered 40 days ago?</button>
-      <button type="button">How many times can I retry a failed order?</button>
-      <button type="button">Two orders have the same ID. Which one is valid?</button>
+      <button type="button">What is the status of ORD-1002?</button>
+      <button type="button">ORD-1002 is late. Is the customer owed a shipping refund?</button>
+      <button type="button">Please retry ORD-1003.</button>
+      <button type="button">Retry ORD-1004 one more time.</button>
     </div>
 
     <form id="chat-form">
@@ -78,6 +92,7 @@
     // Where the Function lives. Locally it's the func start address.
     // When we deploy, this changes to the Azure URL.
     const API_URL = "https://apim-orderagent-dev-ar.azure-api.net/agent/chat";
+    const APPROVE_URL = "https://apim-orderagent-dev-ar.azure-api.net/agent/approve";
     const DEMO_KEY = "c7235d701cd14ad0b1114ba2691f4cfe";
 
     const log = document.getElementById("log");
@@ -97,7 +112,7 @@
 
     async function ask(question) {
       addMessage(question, "user");
-      const thinking = addMessage("Checking the policy...", "bot thinking");
+      const thinking = addMessage("Routing to the agents...", "bot thinking");
       sendBtn.disabled = true;
 
       try {
@@ -115,6 +130,8 @@
         const data = await res.json();
         thinking.remove();
         addMessage(data.answer, "bot");
+        showMeta(data);
+        if (data.pending_action) showApproval(data.pending_action);
       } catch (err) {
         thinking.remove();
         addMessage("Something went wrong. " + err.message, "error");
@@ -122,6 +139,67 @@
         sendBtn.disabled = false;
         input.focus();
       }
+    }
+
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    // Shows which agents ran, how long each took, and what it cost.
+    function showMeta(data) {
+      if (!data.route) return;
+      const meta = el("div", "meta");
+      const chips = el("div", "chips");
+      (data.route.intents || []).forEach(i => chips.appendChild(el("span", "chip " + i, i + " agent")));
+      if (data.route.order_id) chips.appendChild(el("span", "chip", data.route.order_id));
+      meta.appendChild(chips);
+      const d = el("details");
+      const u = data.usage || {};
+      d.appendChild(el("summary", null,
+        `${data.latency_ms} ms · ${u.llm_calls} model calls · ${(u.input_tokens||0)+(u.output_tokens||0)} tokens · ~$${u.est_cost_usd}`));
+      const t = el("table");
+      (data.trace || []).forEach(s => {
+        const r = el("tr");
+        r.appendChild(el("td", null, s.step));
+        r.appendChild(el("td", null, s.ms + " ms"));
+        r.appendChild(el("td", null, s.input_tokens ? `${s.input_tokens} in / ${s.output_tokens} out` :
+          (s.skipped ? "no model call (fast path)" : "no model call")));
+        t.appendChild(r);
+      });
+      d.appendChild(t);
+      meta.appendChild(d);
+      log.appendChild(meta);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    // Human in the loop: nothing changes in the database until someone clicks Approve.
+    function showApproval(a) {
+      const box = el("div", "approval");
+      box.appendChild(el("div", null, `Pending approval: ${a.type} on ${a.orderId} (${a.id})`));
+      const ok = el("button", "ok", "Approve");
+      const no = el("button", null, "Reject");
+      box.appendChild(ok); box.appendChild(no);
+      log.appendChild(box);
+      log.scrollTop = log.scrollHeight;
+      const decide = async (decision) => {
+        ok.disabled = no.disabled = true;
+        try {
+          const res = await fetch(APPROVE_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": DEMO_KEY },
+            body: JSON.stringify({ actionId: a.id, orderId: a.orderId, decision, approver: "demo-visitor" })
+          });
+          const r = await res.json();
+          box.appendChild(el("div", null, r.message || r.error || ("Status " + res.status)));
+        } catch (err) {
+          box.appendChild(el("div", null, "Something went wrong. " + err.message));
+        }
+      };
+      ok.addEventListener("click", () => decide("approve"));
+      no.addEventListener("click", () => decide("reject"));
     }
 
     form.addEventListener("submit", (e) => {

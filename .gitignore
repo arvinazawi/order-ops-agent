@@ -221,3 +221,7 @@ __marimo__/
 
 local.settings.json
 .venv/
+# local
+local.settings.json
+.venv/
+evals/results/

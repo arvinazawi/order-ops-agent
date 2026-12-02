@@ -1,0 +1,18 @@
+import os
+
+# Business rules live in code, not in the prompt, so the model cannot talk its way past them.
+MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "3"))
+APPROVAL_TTL_MINUTES = int(os.environ.get("APPROVAL_TTL_MINUTES", "30"))
+MAX_QUESTION_CHARS = 1000
+
+# Approximate list price per 1M tokens for gpt-4.1-mini. Check your own rate card.
+PRICE_INPUT_PER_M = float(os.environ.get("PRICE_INPUT_PER_M", "0.40"))
+PRICE_OUTPUT_PER_M = float(os.environ.get("PRICE_OUTPUT_PER_M", "1.60"))
+
+
+def estimate_cost(input_tokens: int, output_tokens: int) -> float:
+    return round(
+        input_tokens / 1_000_000 * PRICE_INPUT_PER_M
+        + output_tokens / 1_000_000 * PRICE_OUTPUT_PER_M,
+        6,
+    )

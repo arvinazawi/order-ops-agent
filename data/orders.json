@@ -1,0 +1,80 @@
+[
+  {
+    "id": "ORD-1001", "customerName": "Dana Brooks", "status": "delivered",
+    "placedAt": "2026-11-20", "promisedDate": "2026-11-25", "deliveredAt": "2026-11-24",
+    "carrier": "UPS", "trackingStatus": "delivered", "retryCount": 0, "openTicketId": null, "total": 84.50,
+    "events": [
+      {"at": "2026-11-20T14:02:00Z", "type": "placed"},
+      {"at": "2026-11-21T09:10:00Z", "type": "shipped"},
+      {"at": "2026-11-24T16:45:00Z", "type": "delivered"}
+    ]
+  },
+  {
+    "id": "ORD-1002", "customerName": "Luis Ortega", "status": "shipped",
+    "placedAt": "2026-11-26", "promisedDate": "2026-12-01", "deliveredAt": null,
+    "carrier": "FedEx", "trackingStatus": "delayed", "retryCount": 0, "openTicketId": null, "total": 129.99,
+    "events": [
+      {"at": "2026-11-26T10:15:00Z", "type": "placed"},
+      {"at": "2026-11-27T08:30:00Z", "type": "shipped"},
+      {"at": "2026-11-29T18:00:00Z", "type": "carrier_delay", "detail": "weather delay at hub"}
+    ]
+  },
+  {
+    "id": "ORD-1003", "customerName": "Priya Nair", "status": "failed",
+    "placedAt": "2026-12-01", "promisedDate": "2026-12-05", "deliveredAt": null,
+    "carrier": null, "trackingStatus": null, "failureReason": "payment gateway timeout",
+    "retryCount": 0, "openTicketId": null, "total": 59.00,
+    "events": [
+      {"at": "2026-12-01T11:00:00Z", "type": "placed"},
+      {"at": "2026-12-01T11:00:31Z", "type": "failed", "detail": "payment gateway timeout"}
+    ]
+  },
+  {
+    "id": "ORD-1004", "customerName": "Sam Whitaker", "status": "failed",
+    "placedAt": "2026-11-28", "promisedDate": "2026-12-03", "deliveredAt": null,
+    "carrier": null, "trackingStatus": null, "failureReason": "inventory sync error",
+    "retryCount": 3, "openTicketId": null, "total": 212.40,
+    "events": [
+      {"at": "2026-11-28T09:00:00Z", "type": "placed"},
+      {"at": "2026-11-28T09:01:00Z", "type": "failed", "detail": "inventory sync error"},
+      {"at": "2026-11-29T09:00:00Z", "type": "retry_failed (attempt 3)"}
+    ]
+  },
+  {
+    "id": "ORD-1005", "customerName": "Mei Chen", "status": "picking",
+    "placedAt": "2026-12-02", "promisedDate": "2026-12-06", "deliveredAt": null,
+    "carrier": null, "trackingStatus": null, "retryCount": 0, "openTicketId": null, "total": 33.25,
+    "events": [
+      {"at": "2026-12-02T08:05:00Z", "type": "placed"},
+      {"at": "2026-12-02T09:20:00Z", "type": "picking"}
+    ]
+  },
+  {
+    "id": "ORD-1006", "customerName": "Ahmed Saleh", "status": "delivered",
+    "placedAt": "2026-10-18", "promisedDate": "2026-10-23", "deliveredAt": "2026-10-23",
+    "carrier": "USPS", "trackingStatus": "delivered", "retryCount": 0, "openTicketId": null, "total": 45.00,
+    "events": [
+      {"at": "2026-10-18T12:00:00Z", "type": "placed"},
+      {"at": "2026-10-23T15:30:00Z", "type": "delivered"}
+    ]
+  },
+  {
+    "id": "ORD-1007", "customerName": "Grace Kim", "status": "delivered",
+    "placedAt": "2026-11-15", "promisedDate": "2026-11-20", "deliveredAt": "2026-11-28",
+    "carrier": "UPS", "trackingStatus": "delivered", "retryCount": 0, "openTicketId": "TCK-7A21F0", "total": 76.10,
+    "events": [
+      {"at": "2026-11-15T10:00:00Z", "type": "placed"},
+      {"at": "2026-11-28T13:10:00Z", "type": "delivered", "detail": "6 business days late"},
+      {"at": "2026-11-29T09:00:00Z", "type": "ticket_created TCK-7A21F0", "detail": "customer asked for shipping refund"}
+    ]
+  },
+  {
+    "id": "ORD-1008", "customerName": "Tom Becker", "status": "cancelled",
+    "placedAt": "2026-11-30", "promisedDate": "2026-12-04", "deliveredAt": null,
+    "carrier": null, "trackingStatus": null, "retryCount": 0, "openTicketId": null, "total": 18.75,
+    "events": [
+      {"at": "2026-11-30T19:00:00Z", "type": "placed"},
+      {"at": "2026-11-30T19:25:00Z", "type": "cancelled", "detail": "customer request before picking"}
+    ]
+  }
+]

@@ -8,3 +8,7 @@ web/
 scripts/
 labs/
 .python_packages/
+tests/
+evals/
+docs/
+data/
