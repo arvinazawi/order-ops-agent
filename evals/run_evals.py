@@ -48,9 +48,14 @@ def score(case: dict, result: dict) -> dict:
     answer_ok = not expect or any(e.lower() in answer for e in expect)
     if case.get("expect_cite") and case["expect_cite"] not in answer:
         answer_ok = False  # right answer must also cite the right section
-    # A citation with no policy agent behind it is made up.
-    if "policy" not in route.get("intents", []) and "section" in answer:
-        answer_ok = False
+    # A citation must come from the agents: the policy answer (when the policy agent ran)
+    # or the rule check of an action. Anything else is made up.
+    import re
+    cited = set(re.findall(r"section\s+(\d+\.\d+)", answer))
+    if "policy" not in route.get("intents", []):
+        allowed = set(re.findall(r"section\s+(\d+\.\d+)", str(result.get("action_result") or "").lower()))
+        if cited - allowed:
+            answer_ok = False
     pending_ok = True
     if "expect_pending" in case:
         pending_ok = bool(result.get("pending_action")) == case["expect_pending"]

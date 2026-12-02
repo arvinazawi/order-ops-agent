@@ -295,6 +295,7 @@
     else if (step.step !== "supervisor") sub += " · no model";
     if (step.step === "risk_agent" && step.level) sub = `${step.level} · ${step.ms} ms`;
     if (step.step === "actions_agent") sub = step.allowed ? "proposed" : "refused by rules";
+    if (step.step === "composer" && step.citation_check && step.citation_check !== "passed") sub += " · citation fixed";
     $("t-" + step.step).textContent = sub;
     if (step.step === "supervisor") {
       const r = step.route || [];
@@ -329,7 +330,8 @@
       row.appendChild(el("span", null, LABELS[s.step] || s.step));
       const track = el("div", "track"), fill = el("div", "fill");
       fill.style.background = `var(${COLORS[s.step]})`; track.appendChild(fill); row.appendChild(track);
-      const tok = s.input_tokens ? `${s.ms} ms · ${s.input_tokens + s.output_tokens} tokens` : `${s.ms} ms · no model call`;
+      let tok = s.input_tokens ? `${s.ms} ms · ${s.input_tokens + s.output_tokens} tokens` : `${s.ms} ms · no model call`;
+      if (s.citation_check && s.citation_check !== "passed") tok += " · citation " + s.citation_check;
       row.appendChild(el("span", "cost", tok));
       bars.appendChild(row);
       requestAnimationFrame(() => { fill.style.width = Math.max(2, s.ms / max * 100) + "%"; });

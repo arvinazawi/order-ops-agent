@@ -107,6 +107,7 @@ def _result(state: dict, started: float) -> dict:
         "pending_action": state.get("pending_action"),
         "order": (outputs.get("orders") or {}).get("order"),
         "risk": outputs.get("risk"),
+        "action_result": outputs.get("action"),
         "trace": trace,
         "usage": {
             "input_tokens": tokens_in,

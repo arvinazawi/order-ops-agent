@@ -104,3 +104,23 @@ def check_action(action: str, order: dict | None) -> tuple[bool, str, dict]:
             return True, "High-risk order: ticket goes to the risk review queue.", {"priority": "P2", "team": "risk-review"}
         return True, "No open ticket for this order.", {"priority": "P3", "team": "support"}
     return False, f"Unknown action '{action}'.", {}
+
+
+SECTION_RE = re.compile(r"\bSections?\s+(\d+\.\d+)", re.IGNORECASE)
+
+
+def cited_sections(text: str) -> set[str]:
+    return set(SECTION_RE.findall(text or ""))
+
+
+def unsupported_citations(answer: str, facts_text: str) -> set[str]:
+    """Sections the answer cites that appear nowhere in the facts the agents produced.
+    A citation is only trusted if a policy answer or a rule check actually contained it."""
+    return cited_sections(answer) - cited_sections(facts_text)
+
+
+def strip_citations(answer: str, bad: set[str]) -> str:
+    for sec in bad:
+        answer = re.sub(rf"\s*\(?(?:according to|per|under|see)?\s*Section\s+{re.escape(sec)}\)?,?",
+                        "", answer, flags=re.IGNORECASE)
+    return answer.strip()

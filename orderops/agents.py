@@ -16,6 +16,8 @@ from .retrieval import Retriever
 SUPERVISOR_PROMPT = """You route questions from Contoso order support staff to specialist agents.
 Pick every intent that applies:
 - "policy": what the rules are (refunds, retries, duplicates, cancellations, escalation).
+  A general question about rules with no specific order (for example "two orders have the same ID,
+  which is valid?") is policy only.
 - "order": a specific order's status, details or history.
 - "risk": whether an order looks suspicious or risky, or needs a risk review.
 - "action": the user asks to DO something: retry a failed order, or open a support ticket.
@@ -208,9 +210,27 @@ def make_agents(llm: LLM, retriever: Retriever, repo: OrderRepository):
             + f"Facts (JSON):\n{json.dumps(facts, indent=2, default=str)}"
         )
         result = llm.complete(COMPOSER_PROMPT, prompt, max_output_tokens=350)
+        answer, tin, tout = result.text, result.input_tokens, result.output_tokens
+
+        # Citation guard: every "Section x.y" in the reply must exist in the facts.
+        facts_text = json.dumps(facts, default=str)
+        bad = guardrails.unsupported_citations(answer, facts_text)
+        check = "passed"
+        if bad:
+            retry = llm.complete(
+                COMPOSER_PROMPT,
+                prompt + f"\n\nYour previous reply cited {', '.join(sorted(bad))}, which is not in the facts. "
+                         "Rewrite the reply without citing it.",
+                max_output_tokens=350)
+            tin, tout = tin + retry.input_tokens, tout + retry.output_tokens
+            answer = retry.text
+            still = guardrails.unsupported_citations(answer, facts_text)
+            check = "fixed by retry" if not still else "removed in code"
+            if still:
+                answer = guardrails.strip_citations(answer, still)
         return {
-            "answer": result.text,
-            "trace": [_step("composer", started, result.input_tokens, result.output_tokens)],
+            "answer": answer,
+            "trace": [_step("composer", started, tin, tout, citation_check=check)],
         }
 
     return {

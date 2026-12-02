@@ -254,3 +254,42 @@ def test_pending_queue_lists_new_actions():
     run(graph, "Please retry ORD-1003")
     run(graph, "Open a ticket for ORD-1002")
     assert {a["orderId"] for a in repo.list_pending_actions()} == {"ORD-1003", "ORD-1002"}
+
+
+# ---------- citation guard ----------
+
+def test_made_up_citation_is_fixed_by_retry():
+    class Cites(FakeLLM):
+        def __init__(self):
+            super().__init__(); self.composer_calls = 0
+        def complete(self, instructions, prompt, json_schema=None, max_output_tokens=600):
+            from orderops.llm import LLMResult
+            if instructions.startswith("You write the final reply"):
+                self.composer_calls += 1
+                text = "High risk (Section 1.2)." if self.composer_calls == 1 else "High risk."
+                return LLMResult(text, 100, 10)
+            return super().complete(instructions, prompt, json_schema, max_output_tokens)
+
+    llm = Cites()
+    graph = build_graph(llm, FakeRetriever(), seeded_repo())
+    r = run(graph, "Is ORD-1009 suspicious?")
+    assert "1.2" not in r["answer"] and llm.composer_calls == 2
+    assert r["trace"][-1]["citation_check"] == "fixed by retry"
+
+
+def test_citation_removed_when_retry_still_invents():
+    class Stubborn(FakeLLM):
+        def complete(self, instructions, prompt, json_schema=None, max_output_tokens=600):
+            from orderops.llm import LLMResult
+            if instructions.startswith("You write the final reply"):
+                return LLMResult("ORD-1009 is high risk, according to Section 1.2, so review it.", 100, 10)
+            return super().complete(instructions, prompt, json_schema, max_output_tokens)
+
+    r = run(build_graph(Stubborn(), FakeRetriever(), seeded_repo()), "Is ORD-1009 suspicious?")
+    assert "1.2" not in r["answer"] and "high risk" in r["answer"]
+    assert r["trace"][-1]["citation_check"] == "removed in code"
+
+
+def test_real_rule_citations_are_kept():
+    assert guardrails.unsupported_citations("Limit reached (Section 2.2).",
+                                            '{"reason": "limit 2, Section 2.2"}') == set()
