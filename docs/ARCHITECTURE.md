@@ -45,6 +45,18 @@ supervisor ── model returns a JSON plan (strict schema) ── guardrails.va
 | Managed identity everywhere, Cosmos local auth off | No keys to leak or rotate. Least privilege: the Function has Cosmos *data* access only on the `orderops` database. | Cosmos data roles must be assigned with the CLI (the portal has no screen for them). |
 | Free tier, shared database throughput (400 RU/s) | Costs nothing for a demo. | Shared throughput means one busy container can slow the other. |
 
+## Version 2: memory, streaming, risk, citation guard, MCP
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| Session memory in Cosmos DB, last 6 turns, 24h TTL | Follow-ups work across stateless Function instances; bounded window caps tokens. | Older context is dropped; a summary of older turns would be the next step. |
+| Supervisor rewrites follow-ups into a standalone question | Search and composer get a self-contained question, so retrieval quality doesn't drop on "it"/"that". | Rewriting can drift; the original question is kept in the trace. |
+| Order ID allowed only from the question or the active order | Memory must not let the model jump to an order nobody mentioned. | User has to name a new order explicitly. |
+| NDJSON streaming of LangGraph `updates` | Real progress, not a fake spinner; simpler than SSE and works with `fetch`. | All HTTP functions must use the FastAPI types once streaming is on; APIM route set to `buffer-response=false`. |
+| Risk as rules, not a model | Explainable, reproducible, testable; the right first screen on synthetic data. | Not a fraud model; would be replaced by one in production. |
+| Citation guard after the composer | Live evals showed made-up sections despite the prompt rule; code check + one retry + strip. | Up to one extra model call when it triggers (shown in the trace). |
+| MCP server without an approve tool | Agents can be reused from Claude Code, but approval stays human. | Approvals need the console. |
+
 ## Observability
 
 Every response includes a `trace` (each step, its time and tokens) and `usage` (model calls, tokens, estimated cost). The Function also writes one structured `orchestrator_run` log line per request, so Application Insights can answer "what is p95 latency by route?" or "how much did yesterday cost?" with a KQL query:

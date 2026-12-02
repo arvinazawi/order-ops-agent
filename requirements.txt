@@ -3,6 +3,7 @@
 # azure-monitor-opentelemetry
 
 azure-functions
+azurefunctions-extensions-http-fastapi
 azure-identity
 openai
 azure-search-documents

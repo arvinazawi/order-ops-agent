@@ -36,22 +36,30 @@ class FakeLLM:
         if json_schema:
             if self.plan_override is not None:
                 return LLMResult(json.dumps(self.plan_override), 50, 20)
-            q = prompt.lower()
+            # The supervisor prompt ends with "Question: ..."; route on that line only.
+            q = prompt.rsplit("Question:", 1)[-1].lower()
+            active = re.search(r"active order: (ord-\d+)", prompt.lower())
             intents, action = [], "none"
             if any(w in q for w in ["policy", "refund", "return", "how many", "can i"]):
                 intents.append("policy")
             m = re.search(r"ord-\d+", q)
-            if m:
+            oid = m.group(0).upper() if m else None
+            if not oid and active and any(w in q for w in [" it", "that", "this order"]):
+                oid = active.group(1).upper()
+            if oid:
                 intents.append("order")
-            if "retry" in q and m:
+            if any(w in q for w in ["risk", "suspicious"]):
+                intents.append("risk")
+            if "retry" in q and oid:
                 action = "retry_order"
-            if "ticket" in q and m:
+            if "ticket" in q and oid:
                 action = "create_ticket"
             if action != "none":
                 intents.append("action")
             return LLMResult(json.dumps({
-                "intents": intents, "order_id": m.group(0).upper() if m else None,
-                "action": action, "reason": "fake"}), 50, 20)
+                "intents": intents, "order_id": oid, "action": action,
+                "standalone_question": q.strip().replace(" it", f" {oid}") if oid else q.strip(),
+                "reason": "fake"}), 50, 20)
         if instructions.startswith("You are an order operations"):
             return LLMResult("Refunds take 5 to 7 business days (Section 2.1).", 200, 30)
         return LLMResult("COMPOSED: " + prompt[:80], 300, 60)
