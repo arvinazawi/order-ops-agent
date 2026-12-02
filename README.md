@@ -23,7 +23,7 @@ Browser ─► API Management (key, rate limits, CORS) ─► Azure Function (Py
 All three calls use the Function's managed identity. There are no keys in code or settings.
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design decisions and trade-offs.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design decisions and trade-offs, and [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md) for live eval runs (routing 100%, actions 100%, answers 80%; the gap is retrieval, tracked there).
 
 ## Endpoints
 
