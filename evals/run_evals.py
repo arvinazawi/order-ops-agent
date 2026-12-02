@@ -21,10 +21,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-def call_api(question: str) -> dict:
+def call_api(question: str, session_id: str | None = None) -> dict:
     req = urllib.request.Request(
         os.environ["AGENT_URL"],
-        data=json.dumps({"question": question}).encode(),
+        data=json.dumps({"question": question, "sessionId": session_id}).encode(),
         headers={"Content-Type": "application/json",
                  "Ocp-Apim-Subscription-Key": os.environ.get("AGENT_KEY", "")},
         method="POST",
@@ -46,6 +46,8 @@ def score(case: dict, result: dict) -> dict:
     answer = result.get("answer", "").lower()
     expect = case.get("expect_any", [])
     answer_ok = not expect or any(e.lower() in answer for e in expect)
+    if case.get("expect_cite") and case["expect_cite"] not in answer:
+        answer_ok = False  # right answer must also cite the right section
     # A citation with no policy agent behind it is made up.
     if "policy" not in route.get("intents", []) and "section" in answer:
         answer_ok = False
@@ -70,7 +72,13 @@ def main():
     rows = []
     for case in cases:
         try:
-            result = call_api(case["question"])
+            session_id = None
+            if case.get("setup"):  # multi-turn: earlier questions in the same conversation
+                session_id = f"eval-{case['id']}-{int(time.time())}"
+                for q in case["setup"]:
+                    call_api(q, session_id)
+                    time.sleep(3.5)
+            result = call_api(case["question"], session_id)
             s = score(case, result)
         except Exception as exc:  # keep going; a failed call is a failed case
             result, s = {"error": str(exc)}, {"routing_ok": False, "answer_ok": False,

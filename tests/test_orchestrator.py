@@ -41,7 +41,7 @@ def test_combined_question_fans_out_in_parallel():
     r = run(graph, "ORD-1002 is late, can I refund the shipping fee?")
     assert r["route"]["intents"] == ["policy", "order"]
     # both branches ran in the same super-step, composer ran once after both
-    assert set(steps(r)[1:3]) == {"policy_agent", "orders_agent"}
+    assert set(steps(r)[1:3]) == {"policy_agent", "orders_agent"}  # same super-step
     assert steps(r).count("composer") == 1
     assert retriever.calls == 1
 
@@ -100,13 +100,34 @@ def test_retry_failed_order_creates_pending_action_but_changes_nothing():
 
 def test_retry_blocked_when_limit_reached():
     graph, _, _, repo = make()
-    r = run(graph, "Retry ORD-1004 again")
+    r = run(graph, "Retry ORD-1004 again")  # already retried twice (Section 2.2)
     assert r["pending_action"] is None
     assert any(s["step"] == "actions_agent" and s["allowed"] is False for s in r["trace"])
 
 
+def test_ticket_after_retries_exhausted_is_p2_integration():
+    graph, _, _, repo = make()
+    act = run(graph, "Open a ticket for ORD-1004")["pending_action"]
+    assert act["priority"] == "P2" and act["team"] == "integration"  # Section 2.3
+    res = decide_action(repo, act["id"], act["orderId"], "approve", "lead")
+    assert "P2" in res["message"]
+
+
+def test_retry_blocked_when_payment_refunded():
+    ok, reason, _ = guardrails.check_action("retry_order", {"status": "failed", "retryCount": 1,
+                                                            "paymentRefunded": True})
+    assert not ok and "2.4" in reason
+
+
+def test_retry_blocked_for_high_risk_order():
+    graph, _, _, repo = make()
+    r = run(graph, "Please retry ORD-1009")
+    assert r["pending_action"] is None
+    assert repo.get_order("ORD-1009")["status"] == "failed"
+
+
 def test_retry_blocked_for_delivered_order():
-    ok, reason = guardrails.check_action("retry_order", {"status": "delivered"})
+    ok, reason, _ = guardrails.check_action("retry_order", {"status": "delivered"})
     assert not ok and "failed" in reason
 
 
@@ -161,3 +182,75 @@ def test_trace_and_usage_reported():
     assert r["usage"]["input_tokens"] > 0
     assert r["usage"]["est_cost_usd"] > 0
     assert all("ms" in s for s in r["trace"])
+
+
+# ---------- risk agent ----------
+
+def test_risk_question_routes_through_risk_agent():
+    graph, *_ = make()
+    r = run(graph, "Is ORD-1009 suspicious?")
+    assert r["route"]["intents"] == ["order", "risk"]
+    assert r["risk"]["level"] == "high" and r["risk"]["score"] >= 60
+    assert steps(r) == ["supervisor", "orders_agent", "risk_agent", "composer"]
+
+
+def test_risk_scores_are_explained():
+    from orderops import risk
+    from tests.fakes import seeded_repo as sr
+    out = risk.assess(sr().get_order("ORD-1010"))
+    assert out["level"] == "medium" and all(s["reason"] for s in out["signals"])
+
+
+# ---------- memory ----------
+
+def test_follow_up_uses_active_order():
+    from orderops.service import ask
+    llm, retriever, repo = FakeLLM(), FakeRetriever(), seeded_repo()
+    graph = build_graph(llm, retriever, repo)
+    first = ask(graph, repo, "What is the status of ORD-1003?", "session-test-1")
+    assert first["session"]["active_order"] == "ORD-1003"
+    second = ask(graph, repo, "ok, retry it", "session-test-1")
+    assert second["route"]["order_id"] == "ORD-1003"
+    assert second["pending_action"]["type"] == "retry_order"
+    assert len(repo.get_session("session-test-1")["turns"]) == 2
+
+
+def test_follow_up_cannot_jump_to_unmentioned_order():
+    plan, notes = guardrails.validate_plan(
+        {"intents": ["order"], "order_id": "ORD-1009", "action": "none", "reason": ""},
+        "what about it?", active_order="ORD-1003")
+    assert plan["order_id"] is None and notes
+
+
+def test_memory_window_is_bounded():
+    from orderops import config
+    from orderops.service import ask
+    llm, retriever, repo = FakeLLM(), FakeRetriever(), seeded_repo()
+    graph = build_graph(llm, retriever, repo)
+    for i in range(config.SESSION_TURNS + 3):
+        ask(graph, repo, "How long does a refund take?", "session-test-2")
+    assert len(repo.get_session("session-test-2")["turns"]) == config.SESSION_TURNS
+
+
+def test_bad_session_id_is_ignored():
+    from orderops.service import ask
+    graph, _, _, repo = make()
+    assert ask(graph, repo, "How long does a refund take?", "../../etc")["session"] is None
+
+
+# ---------- streaming and approvals queue ----------
+
+def test_stream_emits_each_step_then_final():
+    from orderops.graph import stream
+    graph, *_ = make()
+    events = list(stream(graph, "ORD-1002 is late, can I refund the shipping fee?"))
+    kinds = [e["type"] for e in events]
+    assert kinds[-1] == "final" and kinds.count("step") == 4
+    assert events[-1]["answer"] and events[-1]["order"]["id"] == "ORD-1002"
+
+
+def test_pending_queue_lists_new_actions():
+    graph, _, _, repo = make()
+    run(graph, "Please retry ORD-1003")
+    run(graph, "Open a ticket for ORD-1002")
+    assert {a["orderId"] for a in repo.list_pending_actions()} == {"ORD-1003", "ORD-1002"}

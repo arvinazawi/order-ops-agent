@@ -1,218 +1,489 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Order Ops Agent</title>
-  <style>
-    :root {
-      --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #6b7280;
-      --accent: #2f6fde; --user: #2f6fde; --user-text: #ffffff;
-      --bot: #eef1f6; --border: #e3e6eb; --error: #b42318;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #12151b; --panel: #1a1f27; --text: #e7eaf0; --muted: #9aa3b2;
-        --accent: #5b8ef0; --user: #3b6fd4; --bot: #252b35; --border: #2c3340; --error: #f97066;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; background: var(--bg); color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      display: flex; justify-content: center; min-height: 100vh;
-    }
-    .app { width: 100%; max-width: 760px; display: flex; flex-direction: column; padding: 16px; }
-    header { padding: 8px 0 16px; }
-    header h1 { margin: 0; font-size: 1.3rem; }
-    header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
-    #log {
-      flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-      padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
-      min-height: 360px; max-height: 65vh;
-    }
-    .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; line-height: 1.45; white-space: pre-wrap; }
-    .user { align-self: flex-end; background: var(--user); color: var(--user-text); }
-    .bot { align-self: flex-start; background: var(--bot); }
-    .error { align-self: flex-start; color: var(--error); border: 1px solid var(--error); background: transparent; }
-    .thinking { color: var(--muted); font-style: italic; }
-    .samples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-    .samples button {
-      background: transparent; color: var(--accent); border: 1px solid var(--border);
-      border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 0.85rem;
-    }
-    form { display: flex; gap: 8px; }
-    input {
-      flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--panel); color: var(--text); font-size: 1rem;
-    }
-    button[type=submit] {
-      padding: 12px 18px; border: 0; border-radius: 10px; background: var(--accent);
-      color: #fff; font-size: 1rem; cursor: pointer;
-    }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .meta { align-self: flex-start; max-width: 85%; font-size: 0.8rem; color: var(--muted); }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
-    .chip { border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; }
-    .chip.policy { border-color: #7c5cd6; } .chip.order { border-color: #2f9e6e; } .chip.action { border-color: #d68a1e; }
-    details summary { cursor: pointer; }
-    table { border-collapse: collapse; margin-top: 4px; }
-    td { padding: 2px 10px 2px 0; }
-    .approval { align-self: flex-start; border: 1px solid #d68a1e; border-radius: 12px; padding: 10px 14px; max-width: 85%; }
-    .approval button { margin: 8px 8px 0 0; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--panel); color: var(--text); cursor: pointer; }
-    .approval button.ok { background: #2f9e6e; color: #fff; border: 0; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Ops console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fog: #eef1f4;
+    --panel: #ffffff;
+    --ink: #1b2733;
+    --muted: #5d6b79;
+    --rail: #c3ccd6;
+    --policy: #5a4fcf;
+    --orders: #0e8a6a;
+    --risk: #c9581a;
+    --actions: #b4236b;
+    --supervisor: #1b2733;
+    --ok: #0e8a6a;
+    --bad: #b42318;
+    --radius-lg: 14px;
+    --radius-sm: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--fog); color: var(--ink);
+    font-family: "Public Sans", system-ui, sans-serif; font-size: 15px; line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--policy); outline-offset: 2px; }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px;
+    padding: 18px 24px 14px; border-bottom: 1px solid var(--rail); background: var(--panel);
+  }
+  header h1 { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 0.9rem; flex: 1 1 320px; }
+  header a { color: var(--ink); font-weight: 600; font-size: 0.9rem; }
+
+  /* ---------- layout ---------- */
+  .shell {
+    display: grid; grid-template-columns: minmax(340px, 5fr) 7fr; gap: 16px;
+    padding: 16px 24px 24px; max-width: 1440px; margin: 0 auto;
+  }
+  .panel { background: var(--panel); border: 1px solid var(--rail); border-radius: var(--radius-lg); }
+  .panel h2 { margin: 0 0 10px; font-size: 0.95rem; font-weight: 700; }
+  .side { display: grid; gap: 16px; align-content: start; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  /* ---------- conversation ---------- */
+  .chat { display: flex; flex-direction: column; height: calc(100vh - 110px); min-height: 560px; position: sticky; top: 16px; }
+  .chat-top { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--rail); }
+  .chat-top strong { font-size: 0.95rem; }
+  .memory { color: var(--muted); font-size: 0.85rem; flex: 1; }
+  .memory b { color: var(--ink); }
+  .ghost { background: none; border: 1px solid var(--rail); border-radius: var(--radius-sm); padding: 5px 10px; cursor: pointer; font-size: 0.85rem; }
+  .ghost:hover { border-color: var(--ink); }
+  #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 92%; white-space: pre-wrap; }
+  .msg.you { align-self: flex-end; background: var(--ink); color: #fff; padding: 9px 13px; border-radius: 12px 12px 3px 12px; }
+  .msg.agent { align-self: flex-start; padding: 2px 0 2px 12px; border-left: 3px solid var(--rail); }
+  .msg.agent.done { border-left-color: var(--ink); }
+  .msg.error { color: var(--bad); border-left-color: var(--bad); }
+  .msg .meta { display: block; margin-top: 6px; color: var(--muted); font-size: 0.8rem; white-space: normal; }
+  .empty { color: var(--muted); margin: auto 0; }
+  .empty p { margin: 0 0 12px; }
+  .tries { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tries button {
+    background: var(--fog); border: 1px solid transparent; border-radius: 999px;
+    padding: 6px 12px; cursor: pointer; font-size: 0.86rem; text-align: left;
+  }
+  .tries button:hover { border-color: var(--ink); }
+  form { display: flex; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--rail); }
+  form input { flex: 1; padding: 11px 12px; border: 1px solid var(--rail); border-radius: var(--radius-sm); background: #fff; }
+  form button { padding: 11px 18px; border: 0; border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-weight: 700; cursor: pointer; }
+  form button:disabled { opacity: 0.5; cursor: wait; }
+
+  /* ---------- routing map: the one loud element ---------- */
+  .map { padding: 16px 18px 10px; }
+  .map-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .map-head p { margin: 0; color: var(--muted); font-size: 0.85rem; }
+  .map-q { margin: 10px 0 2px; font-size: 1.35rem; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; min-height: 1.7em; }
+  .map-q.idle { color: var(--muted); font-weight: 500; font-size: 1.05rem; }
+  svg.routes { width: 100%; height: auto; display: block; }
+  .rail { fill: none; stroke: var(--rail); stroke-width: 3; stroke-linecap: round; transition: stroke 300ms; }
+  .rail.lit { stroke-width: 4; }
+  .node rect { fill: #fff; stroke: var(--rail); stroke-width: 2; transition: fill 300ms, stroke 300ms; }
+  .node text { font-family: "Public Sans", sans-serif; font-size: 14px; font-weight: 700; fill: var(--ink); }
+  .node .sub { font-size: 12px; font-weight: 500; fill: var(--muted); }
+  .node.lit text { fill: #fff; }
+  .node.lit .sub { fill: rgba(255,255,255,0.85); }
+  .node.skip rect { stroke-dasharray: 4 4; }
+  .node.skip text { fill: var(--muted); }
+  .node.working rect { animation: pulse 900ms ease-in-out infinite; }
+  @keyframes pulse { 50% { stroke-width: 5; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 0.8rem; }
+  .legend li::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); vertical-align: -1px; }
+
+  /* ---------- timeline ---------- */
+  .timeline { padding: 16px 18px; }
+  .bars { display: grid; gap: 7px; }
+  .bar { display: grid; grid-template-columns: 110px 1fr 150px; align-items: center; gap: 10px; font-size: 0.85rem; }
+  .bar .track { height: 12px; background: var(--fog); border-radius: 3px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 3px; width: 0; transition: width 500ms ease-out; }
+  .bar .cost { color: var(--muted); text-align: right; }
+  .totals { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--fog); font-size: 0.85rem; color: var(--muted); }
+  .totals b { color: var(--ink); font-weight: 700; }
+
+  /* ---------- order + risk ---------- */
+  .order, .risk, .queue { padding: 16px 18px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 0.88rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-weight: 600; }
+  .status { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--fog); font-weight: 700; }
+  .status.failed { background: #fde8e7; color: var(--bad); }
+  .status.delivered, .status.retry_queued { background: #e3f4ee; color: var(--orders); }
+  .events { margin: 10px 0 0; padding: 0; list-style: none; font-size: 0.8rem; color: var(--muted); }
+  .events li { padding: 2px 0; }
+  .gauge { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #d7eee6 0 30%, #f6e3c9 30% 60%, #f5d0cd 60% 100%); position: relative; margin: 6px 0 4px; }
+  .gauge i { position: absolute; top: -4px; width: 4px; height: 18px; border-radius: 2px; background: var(--ink); transition: left 500ms; }
+  .risk-level { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; text-transform: capitalize; }
+  .risk ul { margin: 8px 0 0; padding-left: 18px; font-size: 0.85rem; }
+  .note { color: var(--muted); font-size: 0.8rem; margin: 8px 0 0; }
+  .placeholder { color: var(--muted); font-size: 0.88rem; margin: 0; }
+
+  /* ---------- approvals ---------- */
+  .queue-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .queue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .queue-item { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--rail); border-left: 4px solid var(--actions); border-radius: var(--radius-sm); }
+  .queue-item.new { animation: arrive 1.2s ease-out; }
+  @keyframes arrive { from { background: #fbe3ee; } to { background: #fff; } }
+  .queue-item .what { font-weight: 700; }
+  .queue-item .why { grid-column: 1 / -1; color: var(--muted); font-size: 0.82rem; }
+  .queue-item .btns { display: flex; gap: 6px; align-items: start; }
+  .approve { background: var(--ok); color: #fff; border: 0; border-radius: var(--radius-sm); padding: 6px 12px; font-weight: 700; cursor: pointer; }
+  .reject { background: none; border: 1px solid var(--rail); border-radius: var(--radius-sm); padding: 6px 12px; cursor: pointer; }
+  .queue-item .result { grid-column: 1 / -1; font-size: 0.85rem; font-weight: 600; }
+
+  footer { padding: 0 24px 24px; color: var(--muted); font-size: 0.8rem; max-width: 1440px; margin: 0 auto; }
+
+  @media (max-width: 980px) {
+    .shell { grid-template-columns: 1fr; padding: 12px; }
+    .chat { position: static; height: 70vh; }
+    .split { grid-template-columns: 1fr; }
+    .bar { grid-template-columns: 90px 1fr 110px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
 </head>
 <body>
-  <div class="app">
-    <header>
-      <h1>Order Ops Agent</h1>
-      <p>A supervisor agent routes each question to a policy agent (RAG), an orders agent (Cosmos DB)
-        and an actions agent. Actions need your approval before anything changes. Sample orders: ORD-1001 to ORD-1008.</p>
-    </header>
+<header>
+  <h1>Order Ops console</h1>
+  <p>A supervisor agent sends each question to specialist agents and shows you every step. Any change to an order waits for your approval.</p>
+  <a href="https://github.com/arvinazawi/order-ops-agent">Source and design notes</a>
+</header>
 
-    <div id="log" aria-live="polite"></div>
+<main class="shell">
+  <section class="panel chat" aria-label="Conversation">
+    <div class="chat-top">
+      <strong>Conversation</strong>
+      <span class="memory" id="memory">No order in focus yet</span>
+      <button class="ghost" id="reset" type="button">New conversation</button>
+    </div>
+    <div id="log" aria-live="polite">
+      <div class="empty" id="empty">
+        <p>Ask about an order, a policy rule, or both. Follow-ups remember the order you were discussing.</p>
+        <div class="tries">
+          <button type="button">ORD-1002 is late. Is the customer owed anything?</button>
+          <button type="button">Is ORD-1009 suspicious?</button>
+          <button type="button">What is the status of ORD-1003?</button>
+          <button type="button">Retry it.</button>
+          <button type="button">Retry ORD-1004 one more time.</button>
+          <button type="button">Can a customer cancel after the order has shipped?</button>
+        </div>
+      </div>
+    </div>
+    <form id="ask">
+      <input id="q" aria-label="Question" autocomplete="off" placeholder="Ask about ORD-1001 to ORD-1011, or a policy rule" maxlength="1000" required>
+      <button id="send">Ask</button>
+    </form>
+  </section>
 
-    <div class="samples">
-      <button type="button">Can I refund an order delivered 40 days ago?</button>
-      <button type="button">What is the status of ORD-1002?</button>
-      <button type="button">ORD-1002 is late. Is the customer owed a shipping refund?</button>
-      <button type="button">Please retry ORD-1003.</button>
-      <button type="button">Retry ORD-1004 one more time.</button>
+  <div class="side">
+    <section class="panel map" aria-label="Agent routing">
+      <div class="map-head">
+        <h2>How this question was routed</h2>
+        <p id="map-status">Waiting for a question</p>
+      </div>
+      <div class="map-q idle" id="map-q">Each agent lights up as it finishes.</div>
+      <svg class="routes" viewBox="0 0 760 250" role="img" aria-labelledby="map-title">
+        <title id="map-title">Supervisor routes to policy, orders, risk and actions agents, then a composer writes the reply</title>
+        <path class="rail" id="r-sup-pol" d="M196 125 C 230 125, 230 55, 262 55"/>
+        <path class="rail" id="r-sup-ord" d="M196 125 C 230 125, 230 190, 262 190"/>
+        <path class="rail" id="r-pol-com" d="M392 55 C 560 55, 600 125, 636 125"/>
+        <path class="rail" id="r-ord-rsk" d="M392 190 L 420 190"/>
+        <path class="rail" id="r-rsk-act" d="M520 190 L 540 190"/>
+        <path class="rail" id="r-tail-com" d="M392 190 C 610 190, 600 125, 636 125"/>
+        <path class="rail" id="r-q-sup" d="M40 125 L 66 125"/>
+        <g class="node" id="n-supervisor" data-c="--supervisor"><rect x="66" y="98" width="130" height="54" rx="10"/><text x="80" y="121">Supervisor</text><text class="sub" x="80" y="140" id="t-supervisor">plans the route</text></g>
+        <g class="node" id="n-policy_agent" data-c="--policy"><rect x="262" y="28" width="130" height="54" rx="10"/><text x="276" y="51">Policy</text><text class="sub" x="276" y="70" id="t-policy_agent">search + answer</text></g>
+        <g class="node" id="n-orders_agent" data-c="--orders"><rect x="262" y="163" width="130" height="54" rx="10"/><text x="276" y="186">Orders</text><text class="sub" x="276" y="205" id="t-orders_agent">Cosmos DB read</text></g>
+        <g class="node" id="n-risk_agent" data-c="--risk"><rect x="420" y="163" width="100" height="54" rx="10"/><text x="432" y="186">Risk</text><text class="sub" x="432" y="205" id="t-risk_agent">rules score</text></g>
+        <g class="node" id="n-actions_agent" data-c="--actions"><rect x="540" y="163" width="104" height="54" rx="10"/><text x="552" y="186">Actions</text><text class="sub" x="552" y="205" id="t-actions_agent">propose only</text></g>
+        <g class="node" id="n-composer" data-c="--supervisor"><rect x="636" y="98" width="118" height="54" rx="10"/><text x="650" y="121">Composer</text><text class="sub" x="650" y="140" id="t-composer">writes reply</text></g>
+        <circle cx="30" cy="125" r="9" fill="var(--ink)"/>
+      </svg>
+      <ul class="legend">
+        <li style="--c: var(--policy)">Policy: Azure AI Search, then the model</li>
+        <li style="--c: var(--orders)">Orders: database read, no model</li>
+        <li style="--c: var(--risk)">Risk: scored by code rules</li>
+        <li style="--c: var(--actions)">Actions: needs your approval</li>
+      </ul>
+    </section>
+
+    <section class="panel timeline" aria-label="Step timing and cost">
+      <h2>Time and cost per step</h2>
+      <div class="bars" id="bars"><p class="placeholder">Shows how long each agent took and how many tokens it used.</p></div>
+      <div class="totals" id="totals" hidden></div>
+    </section>
+
+    <div class="split">
+      <section class="panel order" aria-label="Order">
+        <h2>Order</h2>
+        <div id="order"><p class="placeholder">The order in the last answer appears here.</p></div>
+      </section>
+      <section class="panel risk" aria-label="Risk review">
+        <h2>Risk review</h2>
+        <div id="risk"><p class="placeholder">Ask "is this order risky?" to run the risk agent.</p></div>
+      </section>
     </div>
 
-    <form id="chat-form">
-      <input id="question" type="text" placeholder="Type a question..." autocomplete="off" required>
-      <button type="submit" id="send">Send</button>
-    </form>
+    <section class="panel queue" aria-label="Approvals">
+      <div class="queue-head"><h2>Waiting for approval</h2><button class="ghost" id="refresh" type="button">Refresh</button></div>
+      <ul class="queue-list" id="queue"><li class="placeholder">Nothing waiting. Ask the agent to retry an order or open a ticket.</li></ul>
+      <p class="note">Approving re-checks the rules first, and an action can't run twice. All data here is made up.</p>
+    </section>
   </div>
+</main>
 
-  <script>
-    // Where the Function lives. Locally it's the func start address.
-    // When we deploy, this changes to the Azure URL.
-    const API_URL = "https://apim-orderagent-dev-ar.azure-api.net/agent/chat";
-    const APPROVE_URL = "https://apim-orderagent-dev-ar.azure-api.net/agent/approve";
-    const DEMO_KEY = "c7235d701cd14ad0b1114ba2691f4cfe";
+<footer>Synthetic data only. Built by Arvin Azawi with Claude Code: LangGraph on Azure Functions, Azure AI Search, Azure OpenAI, Cosmos DB, API Management.</footer>
 
-    const log = document.getElementById("log");
-    const form = document.getElementById("chat-form");
-    const input = document.getElementById("question");
-    const sendBtn = document.getElementById("send");
+<script>
+  const BASE = "https://apim-orderagent-dev-ar.azure-api.net/agent";
+  const DEMO_KEY = "c7235d701cd14ad0b1114ba2691f4cfe";
+  const HEADERS = { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": DEMO_KEY };
+  const COLORS = { supervisor: "--supervisor", policy_agent: "--policy", orders_agent: "--orders",
+                   risk_agent: "--risk", actions_agent: "--actions", composer: "--supervisor" };
+  const LABELS = { supervisor: "Supervisor", policy_agent: "Policy", orders_agent: "Orders",
+                   risk_agent: "Risk", actions_agent: "Actions", composer: "Composer" };
+  const $ = (id) => document.getElementById(id);
+  const log = $("log"), form = $("ask"), input = $("q"), send = $("send");
 
-    // textContent (not innerHTML) so nothing in a message can run as code
-    function addMessage(text, cls) {
-      const div = document.createElement("div");
-      div.className = "msg " + cls;
-      div.textContent = text;
-      log.appendChild(div);
-      log.scrollTop = log.scrollHeight;
-      return div;
+  // ---------- session (conversation memory lives on the server, keyed by this id) ----------
+  function newId() { return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^A-Za-z0-9-]/g, "").slice(0, 36); }
+  let sessionId;
+  try { sessionId = localStorage.getItem("orderops-session") || newId(); localStorage.setItem("orderops-session", sessionId); }
+  catch { sessionId = newId(); }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // ---------- routing map ----------
+  function resetMap(question) {
+    document.querySelectorAll(".node").forEach(n => { n.classList.remove("lit", "skip", "working"); n.querySelector("rect").style.fill = ""; n.querySelector("rect").style.stroke = ""; });
+    document.querySelectorAll(".rail").forEach(r => { r.classList.remove("lit"); r.style.stroke = ""; });
+    const defaults = { supervisor: "plans the route", policy_agent: "search + answer", orders_agent: "Cosmos DB read",
+                       risk_agent: "rules score", actions_agent: "propose only", composer: "writes reply" };
+    for (const [k, v] of Object.entries(defaults)) $("t-" + k).textContent = v;
+    $("map-q").textContent = question; $("map-q").classList.remove("idle");
+    $("map-status").textContent = "Supervisor is planning";
+    $("n-supervisor").classList.add("working");
+    lightRail("r-q-sup", "--supervisor");
+  }
+  function lightRail(id, color) { const r = $(id); r.classList.add("lit"); r.style.stroke = `var(${color})`; }
+  function lightNode(step) {
+    const node = $("n-" + step.step); if (!node) return;
+    const c = `var(${COLORS[step.step]})`;
+    node.classList.remove("working"); node.classList.add("lit");
+    node.querySelector("rect").style.fill = c; node.querySelector("rect").style.stroke = c;
+    let sub = `${step.ms} ms`;
+    if (step.input_tokens) sub += ` · ${step.input_tokens + step.output_tokens} tok`;
+    else if (step.skipped) sub += " · skipped model";
+    else if (step.step !== "supervisor") sub += " · no model";
+    if (step.step === "risk_agent" && step.level) sub = `${step.level} · ${step.ms} ms`;
+    if (step.step === "actions_agent") sub = step.allowed ? "proposed" : "refused by rules";
+    $("t-" + step.step).textContent = sub;
+    if (step.step === "supervisor") {
+      const r = step.route || [];
+      $("map-status").textContent = "Routed to " + r.map(x => x === "order" ? "orders" : x).join(" + ");
+      if (r.includes("policy")) { lightRail("r-sup-pol", "--policy"); $("n-policy_agent").classList.add("working"); }
+      else $("n-policy_agent").classList.add("skip");
+      if (r.some(x => ["order", "risk", "action"].includes(x))) { lightRail("r-sup-ord", "--orders"); $("n-orders_agent").classList.add("working"); }
+      else $("n-orders_agent").classList.add("skip");
+      if (!r.includes("risk")) $("n-risk_agent").classList.add("skip");
+      if (!r.includes("action")) $("n-actions_agent").classList.add("skip");
     }
-
-    async function ask(question) {
-      addMessage(question, "user");
-      const thinking = addMessage("Routing to the agents...", "bot thinking");
-      sendBtn.disabled = true;
-
-      try {
-        const res = await fetch(API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" ,
-          "Ocp-Apim-Subscription-Key": DEMO_KEY},
-          body: JSON.stringify({ question })
-        });
-
-        if (!res.ok) {
-          throw new Error("Server returned " + res.status + ": " + await res.text());
-        }
-
-        const data = await res.json();
-        thinking.remove();
-        addMessage(data.answer, "bot");
-        showMeta(data);
-        if (data.pending_action) showApproval(data.pending_action);
-      } catch (err) {
-        thinking.remove();
-        addMessage("Something went wrong. " + err.message, "error");
-      } finally {
-        sendBtn.disabled = false;
-        input.focus();
-      }
+    if (step.step === "policy_agent") lightRail("r-pol-com", "--policy");
+    if (step.step === "orders_agent") {
+      if (!$("n-risk_agent").classList.contains("skip")) { lightRail("r-ord-rsk", "--risk"); $("n-risk_agent").classList.add("working"); }
+      else if (!$("n-actions_agent").classList.contains("skip")) { lightRail("r-ord-rsk", "--actions"); lightRail("r-rsk-act", "--actions"); $("n-actions_agent").classList.add("working"); }
+      else lightRail("r-tail-com", "--orders");
     }
-
-    function el(tag, cls, text) {
-      const e = document.createElement(tag);
-      if (cls) e.className = cls;
-      if (text !== undefined) e.textContent = text;
-      return e;
+    if (step.step === "risk_agent") {
+      if (!$("n-actions_agent").classList.contains("skip")) { lightRail("r-rsk-act", "--actions"); $("n-actions_agent").classList.add("working"); }
+      else lightRail("r-tail-com", "--risk");
     }
+    if (step.step === "actions_agent") lightRail("r-tail-com", "--actions");
+    if (step.step === "composer") $("map-status").textContent = "Done";
+  }
 
-    // Shows which agents ran, how long each took, and what it cost.
-    function showMeta(data) {
-      if (!data.route) return;
-      const meta = el("div", "meta");
-      const chips = el("div", "chips");
-      (data.route.intents || []).forEach(i => chips.appendChild(el("span", "chip " + i, i + " agent")));
-      if (data.route.order_id) chips.appendChild(el("span", "chip", data.route.order_id));
-      meta.appendChild(chips);
-      const d = el("details");
-      const u = data.usage || {};
-      d.appendChild(el("summary", null,
-        `${data.latency_ms} ms · ${u.llm_calls} model calls · ${(u.input_tokens||0)+(u.output_tokens||0)} tokens · ~$${u.est_cost_usd}`));
-      const t = el("table");
-      (data.trace || []).forEach(s => {
-        const r = el("tr");
-        r.appendChild(el("td", null, s.step));
-        r.appendChild(el("td", null, s.ms + " ms"));
-        r.appendChild(el("td", null, s.input_tokens ? `${s.input_tokens} in / ${s.output_tokens} out` :
-          (s.skipped ? "no model call (fast path)" : "no model call")));
-        t.appendChild(r);
-      });
-      d.appendChild(t);
-      meta.appendChild(d);
-      log.appendChild(meta);
-      log.scrollTop = log.scrollHeight;
+  // ---------- timeline ----------
+  function renderTimeline(trace, usage, latency) {
+    const bars = $("bars"); bars.replaceChildren();
+    const max = Math.max(...trace.map(s => s.ms), 1);
+    trace.forEach(s => {
+      const row = el("div", "bar");
+      row.appendChild(el("span", null, LABELS[s.step] || s.step));
+      const track = el("div", "track"), fill = el("div", "fill");
+      fill.style.background = `var(${COLORS[s.step]})`; track.appendChild(fill); row.appendChild(track);
+      const tok = s.input_tokens ? `${s.ms} ms · ${s.input_tokens + s.output_tokens} tokens` : `${s.ms} ms · no model call`;
+      row.appendChild(el("span", "cost", tok));
+      bars.appendChild(row);
+      requestAnimationFrame(() => { fill.style.width = Math.max(2, s.ms / max * 100) + "%"; });
+    });
+    const t = $("totals"); t.hidden = false; t.replaceChildren();
+    const add = (label, value) => { const s = el("span"); s.append(label + " "); s.appendChild(el("b", null, value)); t.appendChild(s); };
+    add("Total", `${(latency / 1000).toFixed(1)} s`);
+    add("Model calls", String(usage.llm_calls));
+    add("Tokens", String(usage.input_tokens + usage.output_tokens));
+    add("Cost", `$${usage.est_cost_usd.toFixed(5)}`);
+  }
+
+  // ---------- order + risk ----------
+  function renderOrder(o) {
+    const box = $("order");
+    if (!o) return;
+    box.replaceChildren();
+    const dl = el("dl");
+    const row = (k, v, cls) => { if (v === undefined || v === null || v === "") return; dl.appendChild(el("dt", null, k)); const d = el("dd"); if (cls) d.appendChild(el("span", cls, String(v))); else d.textContent = String(v); dl.appendChild(d); };
+    row("Order", o.id); row("Status", (o.status || "").replace("_", " "), "status " + o.status);
+    row("Customer", o.customerName); row("Total", o.total !== undefined ? `$${Number(o.total).toFixed(2)}` : null);
+    row("Promised", o.promisedDate); row("Carrier", o.carrier ? `${o.carrier} (${o.trackingStatus || "no tracking"})` : null);
+    row("Failure", o.failureReason); row("Retries", o.retryCount); row("Ticket", o.openTicketId);
+    if (o.paymentRefunded) row("Payment", "refunded");
+    box.appendChild(dl);
+    if (o.recentEvents && o.recentEvents.length) {
+      const ul = el("ul", "events");
+      o.recentEvents.slice().reverse().forEach(e => ul.appendChild(el("li", null, `${(e.at || "").slice(0, 16).replace("T", " ")}  ${e.type}${e.detail ? ": " + e.detail : ""}`)));
+      box.appendChild(ul);
     }
+  }
+  function renderRisk(r) {
+    const box = $("risk");
+    if (!r || r.score === undefined) return;
+    box.replaceChildren();
+    const lvl = el("div", "risk-level", `${r.level} · ${r.score}/100`);
+    lvl.style.color = r.level === "high" ? "var(--bad)" : r.level === "medium" ? "var(--risk)" : "var(--orders)";
+    box.appendChild(lvl);
+    const g = el("div", "gauge"), mark = el("i"); mark.style.left = `calc(${r.score}% - 2px)`; g.appendChild(mark); box.appendChild(g);
+    if (r.signals.length) { const ul = el("ul"); r.signals.forEach(s => ul.appendChild(el("li", null, `${s.reason} (+${s.points})`))); box.appendChild(ul); }
+    else box.appendChild(el("p", "placeholder", "No risk signals on this order."));
+    box.appendChild(el("p", "note", "A rules screen on made-up data, not a fraud model. High risk blocks automatic retries."));
+  }
 
-    // Human in the loop: nothing changes in the database until someone clicks Approve.
-    function showApproval(a) {
-      const box = el("div", "approval");
-      box.appendChild(el("div", null, `Pending approval: ${a.type} on ${a.orderId} (${a.id})`));
-      const ok = el("button", "ok", "Approve");
-      const no = el("button", null, "Reject");
-      box.appendChild(ok); box.appendChild(no);
-      log.appendChild(box);
-      log.scrollTop = log.scrollHeight;
+  // ---------- approvals queue ----------
+  async function loadQueue(highlightId) {
+    try {
+      const res = await fetch(`${BASE}/actions/pending`, { headers: HEADERS });
+      if (!res.ok) throw new Error(res.status);
+      renderQueue((await res.json()).pending, highlightId);
+    } catch { /* the queue is a convenience; the chat still works without it */ }
+  }
+  function renderQueue(items, highlightId) {
+    const q = $("queue"); q.replaceChildren();
+    if (!items.length) { q.appendChild(el("li", "placeholder", "Nothing waiting. Ask the agent to retry an order or open a ticket.")); return; }
+    items.forEach(a => {
+      const li = el("li", "queue-item" + (a.id === highlightId ? " new" : ""));
+      const what = a.type === "retry_order" ? "Retry order" : "Open ticket";
+      li.appendChild(el("span", "what", `${what} ${a.orderId}${a.priority ? " · " + a.priority : ""}`));
+      const btns = el("div", "btns");
+      const ok = el("button", "approve", "Approve"), no = el("button", "reject", "Reject");
+      ok.type = no.type = "button";
+      btns.append(ok, no); li.appendChild(btns);
+      li.appendChild(el("span", "why", `${a.ruleCheck || ""} Expires ${String(a.expiresAt).slice(11, 16)} UTC.`));
       const decide = async (decision) => {
         ok.disabled = no.disabled = true;
+        const out = el("span", "result", decision === "approve" ? "Approving…" : "Rejecting…"); li.appendChild(out);
         try {
-          const res = await fetch(APPROVE_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": DEMO_KEY },
-            body: JSON.stringify({ actionId: a.id, orderId: a.orderId, decision, approver: "demo-visitor" })
-          });
+          const res = await fetch(`${BASE}/approve`, { method: "POST", headers: HEADERS,
+            body: JSON.stringify({ actionId: a.id, orderId: a.orderId, decision, approver: "console-visitor" }) });
           const r = await res.json();
-          box.appendChild(el("div", null, r.message || r.error || ("Status " + res.status)));
-        } catch (err) {
-          box.appendChild(el("div", null, "Something went wrong. " + err.message));
-        }
+          out.textContent = r.message || r.error || `Status ${res.status}`;
+          out.style.color = r.status === "executed" ? "var(--ok)" : r.status === "rejected" ? "var(--muted)" : "var(--bad)";
+          if (r.order) renderOrder(r.order);
+        } catch (e) { out.textContent = "Couldn't reach the server. Try again."; out.style.color = "var(--bad)"; }
       };
       ok.addEventListener("click", () => decide("approve"));
       no.addEventListener("click", () => decide("reject"));
+      q.appendChild(li);
+    });
+  }
+
+  // ---------- asking ----------
+  function addMsg(text, cls) { const d = el("div", "msg " + cls, text); log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
+
+  function finish(result, bubble) {
+    bubble.textContent = result.answer || "(no answer)";
+    bubble.classList.add("done");
+    const meta = el("span", "meta", `${(result.latency_ms / 1000).toFixed(1)} s · ${result.usage.llm_calls} model calls · $${result.usage.est_cost_usd.toFixed(5)}`);
+    bubble.appendChild(meta);
+    renderTimeline(result.trace, result.usage, result.latency_ms);
+    if (result.order) renderOrder(result.order);
+    if (result.risk) renderRisk(result.risk);
+    if (result.session && result.session.active_order) {
+      const m = $("memory"); m.replaceChildren("Following ", el("b", null, result.session.active_order), ". Say “it” to mean this order.");
     }
+    if (result.pending_action) loadQueue(result.pending_action.id);
+  }
 
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const q = input.value.trim();
-      if (!q) return;
-      input.value = "";
-      ask(q);
-    });
+  async function ask(question) {
+    $("empty")?.remove();
+    addMsg(question, "you");
+    const bubble = addMsg("Working…", "agent");
+    send.disabled = true;
+    resetMap(question);
+    const body = JSON.stringify({ question, sessionId });
+    try {
+      const res = await fetch(`${BASE}/chat/stream`, { method: "POST", headers: HEADERS, body });
+      if (!res.ok || !res.body) throw new Error("stream unavailable");
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = "", final = null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "step") { lightNode(ev); bubble.textContent = `${LABELS[ev.step]} finished…`; }
+          else if (ev.type === "final") final = ev;
+          else if (ev.type === "error") throw new Error(ev.error);
+        }
+      }
+      if (!final) throw new Error("no final result");
+      finish(final, bubble);
+    } catch (streamErr) {
+      // Fallback: the plain endpoint, then replay the steps on the map.
+      try {
+        const res = await fetch(`${BASE}/chat`, { method: "POST", headers: HEADERS, body });
+        if (res.status === 429) throw new Error("The demo is limited to 20 questions a minute. Wait a moment and ask again.");
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `The server returned ${res.status}.`);
+        const result = await res.json();
+        result.trace.forEach(lightNode);
+        finish(result, bubble);
+      } catch (e) {
+        bubble.textContent = e.message; bubble.classList.add("error");
+        $("map-status").textContent = "Stopped";
+      }
+    } finally {
+      send.disabled = false; input.focus();
+    }
+  }
 
-    document.querySelectorAll(".samples button").forEach((btn) => {
-      btn.addEventListener("click", () => ask(btn.textContent));
-    });
-  </script>
+  form.addEventListener("submit", (e) => { e.preventDefault(); const q = input.value.trim(); if (!q) return; input.value = ""; ask(q); });
+  document.querySelectorAll(".tries button").forEach(b => b.addEventListener("click", () => ask(b.textContent)));
+  $("refresh").addEventListener("click", () => loadQueue());
+  $("reset").addEventListener("click", () => {
+    sessionId = newId(); try { localStorage.setItem("orderops-session", sessionId); } catch {}
+    log.replaceChildren(addHint()); $("memory").textContent = "No order in focus yet";
+  });
+  function addHint() { const d = el("div", "empty"); d.id = "empty"; d.appendChild(el("p", null, "New conversation. The agent no longer remembers the previous order.")); return d; }
+  loadQueue();
+</script>
 </body>
 </html>
