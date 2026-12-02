@@ -31,6 +31,9 @@ az cosmosdb sql container show -a "$ACCOUNT" -g "$RG" -d "$DB" -n orders -o none
   az cosmosdb sql container create -a "$ACCOUNT" -g "$RG" -d "$DB" -n orders -p /id -o none
 az cosmosdb sql container show -a "$ACCOUNT" -g "$RG" -d "$DB" -n actions -o none 2>/dev/null || \
   az cosmosdb sql container create -a "$ACCOUNT" -g "$RG" -d "$DB" -n actions -p /orderId -o none
+# Conversation memory: items expire 24 hours after their last write (TTL), so nothing piles up.
+az cosmosdb sql container show -a "$ACCOUNT" -g "$RG" -d "$DB" -n sessions -o none 2>/dev/null || \
+  az cosmosdb sql container create -a "$ACCOUNT" -g "$RG" -d "$DB" -n sessions -p /id --ttl 86400 -o none
 
 echo "== 4. Data-plane role for the Function identity (Built-in Data Contributor) =="
 # Cosmos DB data roles are not regular Azure RBAC roles, so the portal cannot assign them.
@@ -48,7 +51,7 @@ az cosmosdb sql role assignment create -a "$ACCOUNT" -g "$RG" \
 echo "== 6. App settings on the Function =="
 ENDPOINT=$(az cosmosdb show -n "$ACCOUNT" -g "$RG" --query documentEndpoint -o tsv)
 az functionapp config appsettings set -n "$FUNC_APP" -g "$RG" \
-  --settings COSMOS_ENDPOINT="$ENDPOINT" COSMOS_DATABASE="$DB" -o none
+  --settings COSMOS_ENDPOINT="$ENDPOINT" COSMOS_DATABASE="$DB" PYTHON_ENABLE_INIT_INDEXING=1 -o none
 
 echo "Done. Endpoint: $ENDPOINT"
 echo "Next: COSMOS_ENDPOINT=$ENDPOINT python3 scripts/seed_cosmos.py"

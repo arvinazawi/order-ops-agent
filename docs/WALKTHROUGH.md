@@ -32,3 +32,11 @@
 
 ## Honest line
 "I designed it and built it with Claude Code as my pair. I reviewed every part, wrote the evals, and deployed it to my own Azure subscription."
+
+## Version 2 additions, and how to explain each in one breath
+- **Conversation memory (context management):** "Each session keeps the last 6 turns and the order in focus in Cosmos DB with a 24-hour TTL. The supervisor rewrites a follow-up like 'retry it' into a standalone question, so search and the other agents never see a vague pronoun. The window is bounded so tokens don't grow with the conversation, and the guardrail only accepts an order ID from the question or the conversation."
+- **Live streaming:** "LangGraph's `stream(updates)` gives me each node as it finishes; the Function streams those as NDJSON with the FastAPI streaming types, and API Management is set not to buffer that one route. The console lights up each agent as its line arrives."
+- **Risk agent:** "An explainable rules score on synthetic data: every point has a reason. It is a screen, not a fraud model; in production this is where a trained model or a fraud service would plug in. High risk blocks an automatic retry, which shows agents constraining each other through code, not prompts."
+- **Citation guard:** "The live evals caught the composer inventing 'Section 1.2' on risk answers. A prompt rule didn't fix it, so the composer now checks every cited section against the facts, retries once with feedback, and strips it in code if needed. Evals found it, code fixed it, evals confirm it."
+- **Rules match the real policy:** "Looking at the index showed my code allowed 3 retries while the policy says 2. Now the rules cite Sections 2.2, 2.3 and 2.4."
+- **MCP server:** "The same agent is available as MCP tools for Claude Code. There's no approve tool on purpose: an AI client can propose, only a person approves."

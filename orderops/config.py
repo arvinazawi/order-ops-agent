@@ -1,9 +1,13 @@
 import os
 
 # Business rules live in code, not in the prompt, so the model cannot talk its way past them.
-MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "3"))
+# Values match the deployed policy document (Contoso Customer Order Policy v1.0).
+MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "2"))        # Section 2.2
 APPROVAL_TTL_MINUTES = int(os.environ.get("APPROVAL_TTL_MINUTES", "30"))
 MAX_QUESTION_CHARS = 1000
+SESSION_TURNS = 6            # conversation memory window: last N turns only, to cap tokens
+RISK_HIGH = 60               # risk score at or above this blocks automatic retries
+RISK_MEDIUM = 30
 
 # Approximate list price per 1M tokens for gpt-4.1-mini. Check your own rate card.
 PRICE_INPUT_PER_M = float(os.environ.get("PRICE_INPUT_PER_M", "0.40"))

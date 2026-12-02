@@ -12,3 +12,4 @@ tests/
 evals/
 docs/
 data/
+mcp_server/

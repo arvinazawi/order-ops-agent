@@ -3,6 +3,7 @@
 Cosmos DB layout (database "orderops"):
 - container "orders"  partition key /id       -> get_order is a point read (about 1 RU)
 - container "actions" partition key /orderId  -> actions for one order live together
+- container "sessions" partition key /id      -> conversation memory, expires after a day (TTL)
 
 Writes use the document's ETag (optimistic concurrency): if two people approve the
 same action at the same moment, only the first write wins and the second gets a
@@ -29,6 +30,9 @@ class OrderRepository(Protocol):
     def create_action(self, action: dict) -> dict: ...
     def get_action(self, action_id: str, order_id: str) -> dict | None: ...
     def save_action(self, action: dict) -> dict: ...
+    def list_pending_actions(self, limit: int = 20) -> list[dict]: ...
+    def get_session(self, session_id: str) -> dict | None: ...
+    def save_session(self, session: dict) -> dict: ...
 
 
 class CosmosOrderRepository:
@@ -39,6 +43,7 @@ class CosmosOrderRepository:
         db = client.get_database_client(database)
         self.orders = db.get_container_client("orders")
         self.actions = db.get_container_client("actions")
+        self.sessions = db.get_container_client("sessions")
 
     def get_order(self, order_id):
         from azure.cosmos.exceptions import CosmosResourceNotFoundError
@@ -79,6 +84,24 @@ class CosmosOrderRepository:
     def save_action(self, action):
         return self._replace(self.actions, action)
 
+    def list_pending_actions(self, limit=20):
+        # Cross-partition query. Fine at this size; at scale, keep a "pending" view via the change feed.
+        query = ("SELECT TOP @n c.id, c.orderId, c.type, c.requestedAt, c.expiresAt, c.ruleCheck, c.priority "
+                 "FROM c WHERE c.status = 'pending_approval' ORDER BY c.requestedAt DESC")
+        return list(self.actions.query_items(query, parameters=[{"name": "@n", "value": limit}],
+                                             enable_cross_partition_query=True))
+
+    def get_session(self, session_id):
+        from azure.cosmos.exceptions import CosmosResourceNotFoundError
+
+        try:
+            return self.sessions.read_item(item=session_id, partition_key=session_id)
+        except CosmosResourceNotFoundError:
+            return None
+
+    def save_session(self, session):
+        return self.sessions.upsert_item(body=session)  # last write wins: one user per session
+
 
 class InMemoryOrderRepository:
     """Same behavior as Cosmos (including ETag conflicts), used by tests and local runs."""
@@ -86,6 +109,7 @@ class InMemoryOrderRepository:
     def __init__(self, orders: list[dict] | None = None):
         self._orders = {}
         self._actions = {}
+        self._sessions = {}
         for o in orders or []:
             doc = copy.deepcopy(o)
             doc["_etag"] = uuid.uuid4().hex
@@ -121,3 +145,16 @@ class InMemoryOrderRepository:
 
     def save_action(self, action):
         return self._replace(self._actions, action)
+
+    def list_pending_actions(self, limit=20):
+        rows = [a for a in self._actions.values() if a["status"] == "pending_approval"]
+        rows.sort(key=lambda a: a["requestedAt"], reverse=True)
+        return copy.deepcopy(rows[:limit])
+
+    def get_session(self, session_id):
+        doc = self._sessions.get(session_id)
+        return copy.deepcopy(doc) if doc else None
+
+    def save_session(self, session):
+        self._sessions[session["id"]] = copy.deepcopy(session)
+        return copy.deepcopy(session)
