@@ -46,6 +46,9 @@ def score(case: dict, result: dict) -> dict:
     answer = result.get("answer", "").lower()
     expect = case.get("expect_any", [])
     answer_ok = not expect or any(e.lower() in answer for e in expect)
+    # A citation with no policy agent behind it is made up.
+    if "policy" not in route.get("intents", []) and "section" in answer:
+        answer_ok = False
     pending_ok = True
     if "expect_pending" in case:
         pending_ok = bool(result.get("pending_action")) == case["expect_pending"]

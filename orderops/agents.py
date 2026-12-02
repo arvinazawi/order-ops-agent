@@ -50,6 +50,7 @@ Use ONLY the facts given: the policy answer, the order record, and the action re
 Rules:
 - Lead with what the agent most needs to know about this order.
 - Keep policy citations exactly as given (for example: Section 1.2).
+- Cite a policy section ONLY if it appears in the policy answer. If there is no policy answer, cite no sections and do not describe policy.
 - If an action is pending approval, say clearly that nothing has been done yet and a human must approve it.
 - If an action was refused, say why, using the reason given.
 - Never invent order details, dates or policy.
