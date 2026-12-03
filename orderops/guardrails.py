@@ -11,7 +11,7 @@ import re
 from . import config, risk
 
 ORDER_ID_RE = re.compile(r"\bORD-\d{4,6}\b", re.IGNORECASE)
-VALID_INTENTS = ["policy", "order", "risk", "action"]
+VALID_INTENTS = ["policy", "order", "identity", "risk", "action"]
 VALID_ACTIONS = {"none", "retry_order", "create_ticket"}
 
 
@@ -53,8 +53,8 @@ def validate_plan(raw: dict, question: str, active_order: str | None = None) -> 
         action = "none"
         if "order" not in intents:
             intents.append("order")
-    if ("action" in intents or "risk" in intents) and "order" not in intents:
-        intents.append("order")  # actions and risk always need the order's current data
+    if {"action", "risk", "identity"} & set(intents) and "order" not in intents:
+        intents.append("order")  # these agents always need the order's current data
     if not intents:
         intents = ["policy"]
 

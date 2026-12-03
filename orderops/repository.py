@@ -4,6 +4,8 @@ Cosmos DB layout (database "orderops"):
 - container "orders"  partition key /id       -> get_order is a point read (about 1 RU)
 - container "actions" partition key /orderId  -> actions for one order live together
 - container "sessions" partition key /id      -> conversation memory, expires after a day (TTL)
+- container "decisions" partition key /orderId -> audit trail and screening results for one order together
+- container "leases"                           -> bookkeeping for the change feed trigger
 
 Writes use the document's ETag (optimistic concurrency): if two people approve the
 same action at the same moment, only the first write wins and the second gets a
@@ -20,8 +22,8 @@ class ConflictError(Exception):
     """The document changed since it was read."""
 
 
-def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def now_iso(precise: bool = False) -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds" if precise else "seconds")
 
 
 class OrderRepository(Protocol):
@@ -33,6 +35,10 @@ class OrderRepository(Protocol):
     def list_pending_actions(self, limit: int = 20) -> list[dict]: ...
     def get_session(self, session_id: str) -> dict | None: ...
     def save_session(self, session: dict) -> dict: ...
+    def create_order(self, order: dict) -> dict: ...
+    def add_decision(self, doc: dict) -> dict: ...
+    def list_decisions(self, order_id: str, limit: int = 50) -> list[dict]: ...
+    def recent_decisions(self, kind: str, limit: int = 20) -> list[dict]: ...
 
 
 class CosmosOrderRepository:
@@ -44,6 +50,7 @@ class CosmosOrderRepository:
         self.orders = db.get_container_client("orders")
         self.actions = db.get_container_client("actions")
         self.sessions = db.get_container_client("sessions")
+        self.decisions = db.get_container_client("decisions")
 
     def get_order(self, order_id):
         from azure.cosmos.exceptions import CosmosResourceNotFoundError
@@ -102,6 +109,24 @@ class CosmosOrderRepository:
     def save_session(self, session):
         return self.sessions.upsert_item(body=session)  # last write wins: one user per session
 
+    def create_order(self, order):
+        return self.orders.create_item(body=order)
+
+    def add_decision(self, doc):
+        return self.decisions.upsert_item(body=doc)  # upsert: a retried trigger rewrites, never duplicates
+
+    def list_decisions(self, order_id, limit=50):
+        query = "SELECT TOP @n * FROM c WHERE c.orderId = @o ORDER BY c.at DESC"
+        return list(self.decisions.query_items(query, partition_key=order_id,
+                                               parameters=[{"name": "@n", "value": limit},
+                                                           {"name": "@o", "value": order_id}]))
+
+    def recent_decisions(self, kind, limit=20):
+        query = "SELECT TOP @n * FROM c WHERE c.kind = @k ORDER BY c.at DESC"
+        return list(self.decisions.query_items(query, enable_cross_partition_query=True,
+                                               parameters=[{"name": "@n", "value": limit},
+                                                           {"name": "@k", "value": kind}]))
+
 
 class InMemoryOrderRepository:
     """Same behavior as Cosmos (including ETag conflicts), used by tests and local runs."""
@@ -110,6 +135,7 @@ class InMemoryOrderRepository:
         self._orders = {}
         self._actions = {}
         self._sessions = {}
+        self._decisions = {}
         for o in orders or []:
             doc = copy.deepcopy(o)
             doc["_etag"] = uuid.uuid4().hex
@@ -158,3 +184,23 @@ class InMemoryOrderRepository:
     def save_session(self, session):
         self._sessions[session["id"]] = copy.deepcopy(session)
         return copy.deepcopy(session)
+
+    def create_order(self, order):
+        if order["id"] in self._orders:
+            raise ConflictError(order["id"])
+        doc = copy.deepcopy(order)
+        doc["_etag"] = uuid.uuid4().hex
+        self._orders[doc["id"]] = doc
+        return copy.deepcopy(doc)
+
+    def add_decision(self, doc):
+        self._decisions[doc["id"]] = copy.deepcopy(doc)
+        return copy.deepcopy(doc)
+
+    def list_decisions(self, order_id, limit=50):
+        rows = [d for d in self._decisions.values() if d["orderId"] == order_id]
+        return copy.deepcopy(sorted(rows, key=lambda d: d["at"], reverse=True)[:limit])
+
+    def recent_decisions(self, kind, limit=20):
+        rows = [d for d in self._decisions.values() if d["kind"] == kind]
+        return copy.deepcopy(sorted(rows, key=lambda d: d["at"], reverse=True)[:limit])

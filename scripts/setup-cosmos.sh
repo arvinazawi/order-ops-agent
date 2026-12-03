@@ -35,6 +35,15 @@ az cosmosdb sql container show -a "$ACCOUNT" -g "$RG" -d "$DB" -n actions -o non
 az cosmosdb sql container show -a "$ACCOUNT" -g "$RG" -d "$DB" -n sessions -o none 2>/dev/null || \
   az cosmosdb sql container create -a "$ACCOUNT" -g "$RG" -d "$DB" -n sessions -p /id --ttl 86400 -o none
 
+# Audit trail and screening results, one partition per order.
+az cosmosdb sql container show -a "$ACCOUNT" -g "$RG" -d "$DB" -n decisions -o none 2>/dev/null || \
+  az cosmosdb sql container create -a "$ACCOUNT" -g "$RG" -d "$DB" -n decisions -p /orderId -o none
+# Change feed trigger bookkeeping (the Function identity has data access only, so it can't create this itself).
+az cosmosdb sql container show -a "$ACCOUNT" -g "$RG" -d "$DB" -n leases -o none 2>/dev/null || \
+  az cosmosdb sql container create -a "$ACCOUNT" -g "$RG" -d "$DB" -n leases -p /id -o none
+# Per-item TTL on orders: simulated orders carry ttl=86400 and clean themselves up; seeded orders never expire.
+az cosmosdb sql container update -a "$ACCOUNT" -g "$RG" -d "$DB" -n orders --ttl -1 -o none
+
 echo "== 4. Data-plane role for the Function identity (Built-in Data Contributor) =="
 # Cosmos DB data roles are not regular Azure RBAC roles, so the portal cannot assign them.
 FUNC_PRINCIPAL=$(az functionapp identity show -n "$FUNC_APP" -g "$RG" --query principalId -o tsv)
@@ -51,7 +60,8 @@ az cosmosdb sql role assignment create -a "$ACCOUNT" -g "$RG" \
 echo "== 6. App settings on the Function =="
 ENDPOINT=$(az cosmosdb show -n "$ACCOUNT" -g "$RG" --query documentEndpoint -o tsv)
 az functionapp config appsettings set -n "$FUNC_APP" -g "$RG" \
-  --settings COSMOS_ENDPOINT="$ENDPOINT" COSMOS_DATABASE="$DB" PYTHON_ENABLE_INIT_INDEXING=1 -o none
+  --settings COSMOS_ENDPOINT="$ENDPOINT" COSMOS_DATABASE="$DB" PYTHON_ENABLE_INIT_INDEXING=1 \
+             CosmosDB__accountEndpoint="$ENDPOINT" -o none   # identity-based connection for the change feed trigger
 
 echo "Done. Endpoint: $ENDPOINT"
 echo "Next: COSMOS_ENDPOINT=$ENDPOINT python3 scripts/seed_cosmos.py"

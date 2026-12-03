@@ -6,7 +6,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from . import config, guardrails, risk
+from . import audit, config, guardrails, identity, risk
 from .llm import LLM
 from .repository import OrderRepository, now_iso
 from .retrieval import Retriever
@@ -19,6 +19,7 @@ Pick every intent that applies:
   A general question about rules with no specific order (for example "two orders have the same ID,
   which is valid?") is policy only.
 - "order": a specific order's status, details or history.
+- "identity": whether the customer's identity details on an order check out (email, phone, address, location).
 - "risk": whether an order looks suspicious or risky, or needs a risk review.
 - "action": the user asks to DO something: retry a failed order, or open a support ticket.
 order_id: the order the question is about, exactly as written (format ORD-1234). If the question says
@@ -35,7 +36,7 @@ PLAN_SCHEMA = {
         "properties": {
             "intents": {
                 "type": "array",
-                "items": {"type": "string", "enum": ["policy", "order", "risk", "action"]},
+                "items": {"type": "string", "enum": ["policy", "order", "identity", "risk", "action"]},
             },
             "order_id": {"type": ["string", "null"]},
             "action": {"type": "string", "enum": ["none", "retry_order", "create_ticket"]},
@@ -53,17 +54,20 @@ If the context does not contain the answer, say the policy does not cover it and
 Always cite the policy section number (for example: Section 1.2)."""
 
 COMPOSER_PROMPT = """You write the final reply for a Contoso support agent.
-Use ONLY the facts given: the policy answer, the order record, the risk review and the action result.
+Use ONLY the facts given: the policy answer, the order record, the identity check, the risk review and the action result.
 Rules:
 - Lead with what the agent most needs to know about this order.
 - Keep policy citations exactly as given (for example: Section 1.2).
 - Cite a policy section ONLY if it appears in the policy answer or the action result. Never add others.
 - If a risk review is given, state the level and the main reasons in plain words. It is a rules screen, not a fraud verdict.
+- If an identity check is given, state the verdict and which checks failed. It is a consistency check on demo data, not identity verification.
 - If an action is pending approval, say clearly that nothing has been done yet and a human must approve it.
 - If an action was refused, say why, using the reason given.
 - Never invent order details, dates or policy.
 - Be brief: at most 6 short sentences."""
 
+
+PROMPT_VERSIONS = {}  # filled below; recorded in the audit trail with every AI answer
 
 # ---------------- helpers ----------------
 
@@ -153,6 +157,16 @@ def make_agents(llm: LLM, retriever: Retriever, repo: OrderRepository):
             "trace": [_step("orders_agent", started, found=out["found"])],
         }
 
+    def identity_agent(state):
+        # Consistency checks in code; the composer explains them.
+        started = time.perf_counter()
+        order = state.get("order_record")
+        out = identity.check(order) if order else {"verdict": "unknown", "message": "No order to check."}
+        return {
+            "outputs": {"identity": out},
+            "trace": [_step("identity_agent", started, verdict=out.get("verdict"))],
+        }
+
     def risk_agent(state):
         # Rules score in code: reproducible and explainable. The composer turns it into words.
         started = time.perf_counter()
@@ -187,6 +201,10 @@ def make_agents(llm: LLM, retriever: Retriever, repo: OrderRepository):
             })
             pending = {k: doc.get(k) for k in ("id", "orderId", "type", "expiresAt", "priority", "team", "ruleCheck")}
             out["pending_action_id"] = doc["id"]
+        audit.record(repo, plan["order_id"], kind="action_proposed" if allowed else "action_refused",
+                     actor="support user (via agent)", agent="actions_agent", outcome=plan["action"],
+                     reason=reason, request=state["question"][:300],
+                     actionId=(pending or {}).get("id"))
         return {
             "outputs": {"action": out},
             "pending_action": pending,
@@ -237,6 +255,7 @@ def make_agents(llm: LLM, retriever: Retriever, repo: OrderRepository):
         "supervisor": supervisor,
         "policy_agent": policy_agent,
         "orders_agent": orders_agent,
+        "identity_agent": identity_agent,
         "risk_agent": risk_agent,
         "actions_agent": actions_agent,
         "composer": composer,
@@ -260,6 +279,8 @@ def decide_action(repo: OrderRepository, action_id: str, order_id: str, decision
     if decision == "reject":
         action.update(status="rejected", decidedBy=approver, decidedAt=now_iso())
         repo.save_action(action)  # ConflictError here means someone else decided first
+        audit.record(repo, order_id, kind="action_rejected", actor=approver, agent="human approval",
+                     outcome=action["type"], actionId=action_id)
         return {"status": "rejected", "message": f"{action_id} rejected. Nothing was changed."}
 
     # Re-check the rules: the order may have changed since the action was proposed.
@@ -268,6 +289,8 @@ def decide_action(repo: OrderRepository, action_id: str, order_id: str, decision
     if not allowed:
         action.update(status="blocked", decidedBy=approver, decidedAt=now_iso(), blockedReason=reason)
         repo.save_action(action)
+        audit.record(repo, order_id, kind="action_blocked", actor=approver, agent="human approval",
+                     outcome=action["type"], actionId=action_id, reason=reason)
         return {"status": "blocked", "message": reason}
 
     # Claim the action first, so a second approver gets a conflict instead of a double run.
@@ -291,4 +314,13 @@ def decide_action(repo: OrderRepository, action_id: str, order_id: str, decision
 
     action.update(status="executed", executedAt=now_iso(), result=message)
     repo.save_action(action)
+    audit.record(repo, order_id, kind="action_executed", actor=approver, agent="human approval",
+                 outcome=action["type"], actionId=action_id, result=message)
     return {"status": "executed", "message": message, "order": order_summary(order)}
+
+
+PROMPT_VERSIONS.update({
+    "supervisor": audit.prompt_version(SUPERVISOR_PROMPT),
+    "policy": audit.prompt_version(POLICY_PROMPT),
+    "composer": audit.prompt_version(COMPOSER_PROMPT),
+})

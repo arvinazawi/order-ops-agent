@@ -20,3 +20,8 @@ def estimate_cost(input_tokens: int, output_tokens: int) -> float:
         + output_tokens / 1_000_000 * PRICE_OUTPUT_PER_M,
         6,
     )
+
+# Recorded with every decision, so an auditor can tell which rules produced it.
+# Bump this whenever risk.py, identity.py or the action rules in guardrails.py change.
+RULES_VERSION = "rules-2026-12-02.2"
+SCREENING_OUTCOMES = {"low": "pass", "medium": "review", "high": "hold"}

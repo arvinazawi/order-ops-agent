@@ -6,10 +6,10 @@ question ─────────► │  supervisor  │   returns a JSON pl
                  fan-out   │  (Send: branches run in parallel)
          ┌─────────────────┴───────────────┐
          ▼                                 ▼
-  ┌──────────────┐                  ┌──────────────┐  if asked  ┌────────────┐  if asked  ┌───────────────┐
-  │ policy_agent │                  │ orders_agent │──────────► │ risk_agent │──────────► │ actions_agent │
-  │ (RAG)        │                  │ (Cosmos DB)  │            │ (rules)    │            │ (propose only)│
-  └──────┬───────┘                  └──────┬───────┘            └─────┬──────┘            └──────┬────────┘
+  ┌──────────────┐          ┌──────────────┐ if asked ┌──────────┐ if asked ┌──────┐ if asked ┌───────────────┐
+  │ policy_agent │          │ orders_agent │────────► │ identity │────────► │ risk │────────► │ actions_agent │
+  │ (RAG)        │          │ (Cosmos DB)  │          │ (checks) │          │(rules)│         │ (propose only)│
+  └──────┬───────┘          └──────┬───────┘          └────┬─────┘          └──┬───┘          └──────┬────────┘
          └──────────────────────────► ┌──────────┐ ◄─────────────────┴──────────────────────────┘
                                       │ composer │  defer=True: runs once, after every branch
                                       └──────────┘
@@ -52,12 +52,19 @@ def route_from_supervisor(state: AgentState):
     sends = []
     if "policy" in intents:
         sends.append(Send("policy_agent", state))
-    if {"order", "risk", "action"} & set(intents):
+    if {"order", "identity", "risk", "action"} & set(intents):
         sends.append(Send("orders_agent", state))
     return sends or [Send("policy_agent", state)]
 
 
 def route_after_orders(state: AgentState):
+    intents = state["plan"]["intents"]
+    if "identity" in intents or "risk" in intents:
+        return "identity_agent"  # risk uses the identity result, so identity runs first
+    return "actions_agent" if "action" in intents else "composer"
+
+
+def route_after_identity(state: AgentState):
     intents = state["plan"]["intents"]
     if "risk" in intents:
         return "risk_agent"
@@ -71,14 +78,15 @@ def route_after_risk(state: AgentState):
 def build_graph(llm: LLM, retriever: Retriever, repo: OrderRepository):
     agents = make_agents(llm, retriever, repo)
     g = StateGraph(AgentState)
-    for name in ("supervisor", "policy_agent", "orders_agent", "risk_agent", "actions_agent"):
+    for name in ("supervisor", "policy_agent", "orders_agent", "identity_agent", "risk_agent", "actions_agent"):
         g.add_node(name, agents[name])
     g.add_node("composer", agents["composer"], defer=True)
 
     g.add_edge(START, "supervisor")
     g.add_conditional_edges("supervisor", route_from_supervisor, ["policy_agent", "orders_agent"])
     g.add_edge("policy_agent", "composer")
-    g.add_conditional_edges("orders_agent", route_after_orders, ["risk_agent", "actions_agent", "composer"])
+    g.add_conditional_edges("orders_agent", route_after_orders, ["identity_agent", "actions_agent", "composer"])
+    g.add_conditional_edges("identity_agent", route_after_identity, ["risk_agent", "actions_agent", "composer"])
     g.add_conditional_edges("risk_agent", route_after_risk, ["actions_agent", "composer"])
     g.add_edge("actions_agent", "composer")
     g.add_edge("composer", END)
@@ -106,6 +114,7 @@ def _result(state: dict, started: float) -> dict:
         "route": state.get("plan", {}),
         "pending_action": state.get("pending_action"),
         "order": (outputs.get("orders") or {}).get("order"),
+        "identity": outputs.get("identity"),
         "risk": outputs.get("risk"),
         "action_result": outputs.get("action"),
         "trace": trace,

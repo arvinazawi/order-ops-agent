@@ -30,7 +30,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "dana.brooks@example.com",
+    "emailAgeDays": 2400,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 60
   },
   {
     "id": "ORD-1002",
@@ -64,7 +70,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "luis.ortega@example.com",
+    "emailAgeDays": 1500,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 30
   },
   {
     "id": "ORD-1003",
@@ -95,7 +107,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "priya.nair@example.com",
+    "emailAgeDays": 900,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 40
   },
   {
     "id": "ORD-1004",
@@ -130,7 +148,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "sam.w@example.com",
+    "emailAgeDays": 700,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 24
   },
   {
     "id": "ORD-1005",
@@ -159,7 +183,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "mei.chen@example.com",
+    "emailAgeDays": 1100,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 18
   },
   {
     "id": "ORD-1006",
@@ -188,7 +218,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "ahmed.saleh@example.com",
+    "emailAgeDays": 3000,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 72
   },
   {
     "id": "ORD-1007",
@@ -223,7 +259,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "grace.kim@example.com",
+    "emailAgeDays": 1300,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 20
   },
   {
     "id": "ORD-1008",
@@ -253,7 +295,13 @@
     "billingShippingMismatch": false,
     "addressChangedAfterOrder": false,
     "paymentRefunded": false,
-    "shippingMethod": "standard"
+    "shippingMethod": "standard",
+    "email": "tom.becker@example.com",
+    "emailAgeDays": 500,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 12
   },
   {
     "id": "ORD-1009",
@@ -293,7 +341,13 @@
         "type": "failed",
         "detail": "gateway timeout on 4th payment attempt"
       }
-    ]
+    ],
+    "email": "jr8841@tempmail.test",
+    "emailAgeDays": 1,
+    "phoneMatchesBilling": false,
+    "ipCountry": "RO",
+    "billingCountry": "US",
+    "addressMonths": 0
   },
   {
     "id": "ORD-1010",
@@ -322,7 +376,13 @@
         "at": "2026-12-02T07:00:00Z",
         "type": "shipped"
       }
-    ]
+    ],
+    "email": "kim.osei@example.com",
+    "emailAgeDays": 30,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 3
   },
   {
     "id": "ORD-1011",
@@ -361,6 +421,12 @@
         "at": "2026-12-01T09:00:00Z",
         "type": "payment_refunded"
       }
-    ]
+    ],
+    "email": "nora.hale@example.com",
+    "emailAgeDays": 2000,
+    "phoneMatchesBilling": true,
+    "ipCountry": "US",
+    "billingCountry": "US",
+    "addressMonths": 50
   }
 ]
