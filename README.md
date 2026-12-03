@@ -11,6 +11,12 @@ A multi-agent assistant for order support staff, running on Azure, with an ops c
 | **Actions agent** | Checks the policy's rules in code, then saves a *pending* action. Nothing changes until a person approves. | No |
 | **Composer** | Merges the results into one reply, then a citation guard checks every "Section x.y" against the facts. Skipped when the policy answer is already the full answer. | Sometimes |
 
+**Real-time screening:** every new or changed order is screened automatically through the Cosmos DB change feed. Code decides pass / review / hold in well under a millisecond; for review and hold, the model then writes a note for the analyst. Measured live: rules about 0.05 ms, order to saved decision about 0.6 s.
+
+**Identity agent:** five consistency checks on the order's (synthetic) identity details, fed into the risk score as a named signal.
+
+**Decision audit trail:** every screening, AI answer, action proposal or refusal, and human approval is recorded per order with its inputs, the rules version, and for AI steps the model and prompt version. `GET /api/audit/{orderId}`; the console shows it as "Decision history".
+
 **Memory:** each browser tab has a session. The last 6 turns and the order in focus are kept in Cosmos DB (expire after 24 hours), and the supervisor rewrites follow-ups like "retry it" into a standalone question.
 
 **Live view:** `POST /api/chat/stream` sends one line per agent as it finishes (Azure Functions HTTP streaming, passed through API Management unbuffered), so the console lights up each agent in real time.
@@ -50,6 +56,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design decisions and tr
 `POST /api/approve` with `{"actionId": "ACT-…", "orderId": "ORD-1003", "decision": "approve", "approver": "…"}` runs a pending action after checking the rules again.
 
 `GET /api/actions/pending` lists the approvals queue.
+
+`POST /api/simulate` with `{"count": 1-5}` creates synthetic orders (they expire after 24 hours); `GET /api/screening/recent` returns the latest screening decisions.
 
 ## Use it from Claude Code or Claude Desktop (MCP)
 

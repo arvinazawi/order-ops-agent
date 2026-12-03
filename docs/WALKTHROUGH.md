@@ -40,3 +40,12 @@
 - **Citation guard:** "The live evals caught the composer inventing 'Section 1.2' on risk answers. A prompt rule didn't fix it, so the composer now checks every cited section against the facts, retries once with feedback, and strips it in code if needed. Evals found it, code fixed it, evals confirm it."
 - **Rules match the real policy:** "Looking at the index showed my code allowed 3 retries while the policy says 2. Now the rules cite Sections 2.2, 2.3 and 2.4."
 - **MCP server:** "The same agent is available as MCP tools for Claude Code. There's no approve tool on purpose: an AI client can propose, only a person approves."
+
+
+## Version 3 additions (Experian-style), one breath each
+- **Real-time screening:** "Every order write goes through the Cosmos DB change feed to a screening function. The decision is pure code: identity checks plus risk rules, about 0.05 ms, written to the audit trail as pass, review or hold. Only then, for review and hold, the model writes a note for the analyst. If the model is down, the decision still stands. It's the same split I used at FICO: deterministic and fast on the hot path, heavier work off it."
+- **Why 0.6 s end to end if the rules take 0.05 ms?** "That's change-feed delivery, the poll interval. If the business needed a decision inside the checkout call, I'd run the same rules inline in the order API and keep the change feed for the audit write and the AI note."
+- **At-least-once delivery:** "The change feed can redeliver. The decision id is the order id plus its document version, written with upsert, so a retry overwrites instead of duplicating."
+- **Audit trail:** "Every screening, AI answer, proposal, refusal and approval is written per order with the inputs, the rules version, and for AI steps the model and a hash of the prompt. 'Why was this order held?' has an exact answer, and I can tell which prompt version produced an answer."
+- **Identity agent:** "Five consistency checks on synthetic data: email age, disposable domain, phone matches billing, IP country, address history. It feeds the risk score as a named signal. In a real system this is where a verification service plugs in; the shape stays the same."
+- **Honest boundary:** "It's a rules screen on synthetic data, not a fraud model and not identity verification. The point is the architecture: where each decision is made, how fast, and how it's explained and audited."
