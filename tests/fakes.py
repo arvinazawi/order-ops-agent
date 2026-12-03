@@ -48,6 +48,8 @@ class FakeLLM:
                 oid = active.group(1).upper()
             if oid:
                 intents.append("order")
+            if "identity" in q:
+                intents.append("identity")
             if any(w in q for w in ["risk", "suspicious"]):
                 intents.append("risk")
             if "retry" in q and oid:

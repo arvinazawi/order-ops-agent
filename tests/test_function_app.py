@@ -29,7 +29,8 @@ def fa():
     from orderops.graph import build_graph
 
     module.repo = repo
-    module.graph = build_graph(FakeLLM(), FakeRetriever(), repo)
+    module.llm = FakeLLM()
+    module.graph = build_graph(module.llm, FakeRetriever(), repo)
     yield module
     mp.undo()
 
@@ -81,3 +82,27 @@ def test_bad_requests(fa):
     assert call(fa.chat, {"question": ""}).status_code == 400
     assert call(fa.chat, {"question": "x" * 2000}).status_code == 400
     assert call(fa.approve, {"actionId": "A", "orderId": "nope", "decision": "approve"}).status_code == 400
+
+
+def test_simulate_trigger_and_audit_endpoints(fa):
+    import azure.functions as func
+
+    status, data = as_json(call(fa.simulate, {"count": 9}))
+    assert status == 200 and len(data["created"]) == 5  # capped
+    ids = [c["id"] for c in data["created"]]
+
+    # What the change feed would deliver for those new orders, plus a known high-risk one.
+    docs = func.DocumentList([func.Document.from_dict(fa.repo.get_order(i)) for i in ids + ["ORD-1009"]])
+    trigger = fa.screen_orders.build().get_user_function()
+    trigger(docs)
+
+    status, recent = as_json(call(fa.screening_recent, method="GET"))
+    assert {d["orderId"] for d in recent["decisions"]} >= set(ids) | {"ORD-1009"}
+    held = next(d for d in recent["decisions"] if d["orderId"] == "ORD-1009")
+    assert held["outcome"] == "hold" and held["explanation"]  # slow path ran
+
+    req = make_request(None, "GET")
+    req.scope["path_params"] = {"order_id": "ord-1009"}
+    fn = fa.audit_trail.build().get_user_function()
+    body = json.loads(asyncio.run(fn(req)).body)
+    assert body["orderId"] == "ORD-1009" and body["entries"][0]["kind"] == "screening"

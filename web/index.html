@@ -18,6 +18,7 @@
     --orders: #0e8a6a;
     --risk: #c9581a;
     --actions: #b4236b;
+    --identity: #2f6f9f;
     --supervisor: #1b2733;
     --ok: #0e8a6a;
     --bad: #b42318;
@@ -142,6 +143,33 @@
   .reject { background: none; border: 1px solid var(--rail); border-radius: var(--radius-sm); padding: 6px 12px; cursor: pointer; }
   .queue-item .result { grid-column: 1 / -1; font-size: 0.85rem; font-weight: 600; }
 
+  /* ---------- live screening ---------- */
+  .screen { padding: 16px 18px; }
+  .screen-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .screen .lede { margin: 4px 0 12px; color: var(--muted); font-size: 0.85rem; max-width: 75ch; }
+  .primary { background: var(--ink); color: #fff; border: 0; border-radius: var(--radius-sm); padding: 7px 14px; font-weight: 700; cursor: pointer; }
+  .primary:disabled { opacity: 0.5; cursor: wait; }
+  table.feed { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  .feed th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--rail); }
+  .feed td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--fog); vertical-align: top; }
+  .feed tr.fresh td { animation: arrive 1.2s ease-out; }
+  .feed .num { text-align: right; white-space: nowrap; }
+  .feed .why { color: var(--muted); font-size: 0.8rem; max-width: 40ch; }
+  .feed button.link { background: none; border: 0; padding: 0; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: 0.8rem; }
+  .chip.pass { background: #e3f4ee; color: var(--orders); }
+  .chip.review { background: #fbeadb; color: var(--risk); }
+  .chip.hold { background: #fde8e7; color: var(--bad); }
+  .scroll { overflow-x: auto; }
+
+  /* ---------- decision history ---------- */
+  .history { padding: 16px 18px; }
+  .history ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+  .history li { display: grid; grid-template-columns: 92px 1fr; gap: 2px 14px; padding: 8px 0; border-bottom: 1px solid var(--fog); font-size: 0.85rem; }
+  .history time { color: var(--muted); }
+  .history .what { font-weight: 700; }
+  .history .detail { grid-column: 2; color: var(--muted); font-size: 0.8rem; }
+
   footer { padding: 0 24px 24px; color: var(--muted); font-size: 0.8rem; max-width: 1440px; margin: 0 auto; }
 
   @media (max-width: 980px) {
@@ -158,7 +186,7 @@
 <body>
 <header>
   <h1>Order Ops console</h1>
-  <p>A supervisor agent sends each question to specialist agents and shows you every step. Any change to an order waits for your approval.</p>
+  <p>New orders are screened in milliseconds by code rules. A supervisor agent answers questions by routing them to specialist agents, shown step by step. Any change to an order waits for your approval, and every decision is recorded.</p>
   <a href="https://github.com/arvinazawi/order-ops-agent">Source and design notes</a>
 </header>
 
@@ -175,6 +203,7 @@
         <div class="tries">
           <button type="button">ORD-1002 is late. Is the customer owed anything?</button>
           <button type="button">Is ORD-1009 suspicious?</button>
+          <button type="button">Does the identity on ORD-1010 check out?</button>
           <button type="button">What is the status of ORD-1003?</button>
           <button type="button">Retry it.</button>
           <button type="button">Retry ORD-1004 one more time.</button>
@@ -195,29 +224,46 @@
         <p id="map-status">Waiting for a question</p>
       </div>
       <div class="map-q idle" id="map-q">Each agent lights up as it finishes.</div>
-      <svg class="routes" viewBox="0 0 760 250" role="img" aria-labelledby="map-title">
-        <title id="map-title">Supervisor routes to policy, orders, risk and actions agents, then a composer writes the reply</title>
+      <svg class="routes" viewBox="0 0 880 250" role="img" aria-labelledby="map-title">
+        <title id="map-title">Supervisor routes to policy, orders, identity, risk and actions agents, then a composer writes the reply</title>
         <path class="rail" id="r-sup-pol" d="M196 125 C 230 125, 230 55, 262 55"/>
         <path class="rail" id="r-sup-ord" d="M196 125 C 230 125, 230 190, 262 190"/>
-        <path class="rail" id="r-pol-com" d="M392 55 C 560 55, 600 125, 636 125"/>
-        <path class="rail" id="r-ord-rsk" d="M392 190 L 420 190"/>
-        <path class="rail" id="r-rsk-act" d="M520 190 L 540 190"/>
-        <path class="rail" id="r-tail-com" d="M392 190 C 610 190, 600 125, 636 125"/>
+        <path class="rail" id="r-pol-com" d="M392 55 C 680 55, 720 125, 756 125"/>
+        <path class="rail" id="r-ord-idn" d="M382 190 L 400 190"/>
+        <path class="rail" id="r-idn-rsk" d="M502 190 L 520 190"/>
+        <path class="rail" id="r-rsk-act" d="M610 190 L 628 190"/>
+        <path class="rail" id="r-tail-com" d="M382 190 C 760 190, 720 125, 756 125"/>
         <path class="rail" id="r-q-sup" d="M40 125 L 66 125"/>
         <g class="node" id="n-supervisor" data-c="--supervisor"><rect x="66" y="98" width="130" height="54" rx="10"/><text x="80" y="121">Supervisor</text><text class="sub" x="80" y="140" id="t-supervisor">plans the route</text></g>
         <g class="node" id="n-policy_agent" data-c="--policy"><rect x="262" y="28" width="130" height="54" rx="10"/><text x="276" y="51">Policy</text><text class="sub" x="276" y="70" id="t-policy_agent">search + answer</text></g>
-        <g class="node" id="n-orders_agent" data-c="--orders"><rect x="262" y="163" width="130" height="54" rx="10"/><text x="276" y="186">Orders</text><text class="sub" x="276" y="205" id="t-orders_agent">Cosmos DB read</text></g>
-        <g class="node" id="n-risk_agent" data-c="--risk"><rect x="420" y="163" width="100" height="54" rx="10"/><text x="432" y="186">Risk</text><text class="sub" x="432" y="205" id="t-risk_agent">rules score</text></g>
-        <g class="node" id="n-actions_agent" data-c="--actions"><rect x="540" y="163" width="104" height="54" rx="10"/><text x="552" y="186">Actions</text><text class="sub" x="552" y="205" id="t-actions_agent">propose only</text></g>
-        <g class="node" id="n-composer" data-c="--supervisor"><rect x="636" y="98" width="118" height="54" rx="10"/><text x="650" y="121">Composer</text><text class="sub" x="650" y="140" id="t-composer">writes reply</text></g>
+        <g class="node" id="n-orders_agent" data-c="--orders"><rect x="262" y="163" width="120" height="54" rx="10"/><text x="276" y="186">Orders</text><text class="sub" x="276" y="205" id="t-orders_agent">Cosmos DB read</text></g>
+        <g class="node" id="n-identity_agent" data-c="--identity"><rect x="400" y="163" width="102" height="54" rx="10"/><text x="412" y="186">Identity</text><text class="sub" x="412" y="205" id="t-identity_agent">5 checks</text></g>
+        <g class="node" id="n-risk_agent" data-c="--risk"><rect x="520" y="163" width="90" height="54" rx="10"/><text x="532" y="186">Risk</text><text class="sub" x="532" y="205" id="t-risk_agent">rules score</text></g>
+        <g class="node" id="n-actions_agent" data-c="--actions"><rect x="628" y="163" width="104" height="54" rx="10"/><text x="640" y="186">Actions</text><text class="sub" x="640" y="205" id="t-actions_agent">propose only</text></g>
+        <g class="node" id="n-composer" data-c="--supervisor"><rect x="756" y="98" width="118" height="54" rx="10"/><text x="770" y="121">Composer</text><text class="sub" x="770" y="140" id="t-composer">writes reply</text></g>
         <circle cx="30" cy="125" r="9" fill="var(--ink)"/>
       </svg>
       <ul class="legend">
         <li style="--c: var(--policy)">Policy: Azure AI Search, then the model</li>
         <li style="--c: var(--orders)">Orders: database read, no model</li>
+        <li style="--c: var(--identity)">Identity: consistency checks in code</li>
         <li style="--c: var(--risk)">Risk: scored by code rules</li>
         <li style="--c: var(--actions)">Actions: needs your approval</li>
       </ul>
+    </section>
+
+    <section class="panel screen" aria-label="Live screening">
+      <div class="screen-head">
+        <h2>Live screening</h2>
+        <button class="primary" id="simulate" type="button">Simulate 3 new orders</button>
+      </div>
+      <p class="lede">Every new or changed order is screened automatically by code rules in milliseconds, with no AI in the decision. For orders held or sent to review, the AI then writes a note for the analyst.</p>
+      <div class="scroll">
+        <table class="feed">
+          <thead><tr><th>Order</th><th>Decision</th><th class="num">Score</th><th class="num">Rules took</th><th class="num">Order to decision</th><th>Note for the analyst</th></tr></thead>
+          <tbody id="feed"><tr><td colspan="6" class="placeholder">No screenings yet. Simulate some orders to watch them arrive.</td></tr></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="panel timeline" aria-label="Step timing and cost">
@@ -237,6 +283,11 @@
       </section>
     </div>
 
+    <section class="panel history" aria-label="Decision history">
+      <h2 id="history-title">Decision history</h2>
+      <div id="history"><p class="placeholder">Every screening, AI answer, proposal and approval for the order in focus, with the rules version and the prompt version that produced it.</p></div>
+    </section>
+
     <section class="panel queue" aria-label="Approvals">
       <div class="queue-head"><h2>Waiting for approval</h2><button class="ghost" id="refresh" type="button">Refresh</button></div>
       <ul class="queue-list" id="queue"><li class="placeholder">Nothing waiting. Ask the agent to retry an order or open a ticket.</li></ul>
@@ -252,9 +303,11 @@
   const DEMO_KEY = "c7235d701cd14ad0b1114ba2691f4cfe";
   const HEADERS = { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": DEMO_KEY };
   const COLORS = { supervisor: "--supervisor", policy_agent: "--policy", orders_agent: "--orders",
-                   risk_agent: "--risk", actions_agent: "--actions", composer: "--supervisor" };
+                   identity_agent: "--identity", risk_agent: "--risk", actions_agent: "--actions", composer: "--supervisor" };
   const LABELS = { supervisor: "Supervisor", policy_agent: "Policy", orders_agent: "Orders",
-                   risk_agent: "Risk", actions_agent: "Actions", composer: "Composer" };
+                   identity_agent: "Identity", risk_agent: "Risk", actions_agent: "Actions", composer: "Composer" };
+  const CHAIN = ["orders_agent", "identity_agent", "risk_agent", "actions_agent"];
+  const CHAIN_RAILS = ["r-ord-idn", "r-idn-rsk", "r-rsk-act"];
   const $ = (id) => document.getElementById(id);
   const log = $("log"), form = $("ask"), input = $("q"), send = $("send");
 
@@ -276,7 +329,7 @@
     document.querySelectorAll(".node").forEach(n => { n.classList.remove("lit", "skip", "working"); n.querySelector("rect").style.fill = ""; n.querySelector("rect").style.stroke = ""; });
     document.querySelectorAll(".rail").forEach(r => { r.classList.remove("lit"); r.style.stroke = ""; });
     const defaults = { supervisor: "plans the route", policy_agent: "search + answer", orders_agent: "Cosmos DB read",
-                       risk_agent: "rules score", actions_agent: "propose only", composer: "writes reply" };
+                       identity_agent: "5 checks", risk_agent: "rules score", actions_agent: "propose only", composer: "writes reply" };
     for (const [k, v] of Object.entries(defaults)) $("t-" + k).textContent = v;
     $("map-q").textContent = question; $("map-q").classList.remove("idle");
     $("map-status").textContent = "Supervisor is planning";
@@ -294,8 +347,9 @@
     else if (step.skipped) sub += " · skipped model";
     else if (step.step !== "supervisor") sub += " · no model";
     if (step.step === "risk_agent" && step.level) sub = `${step.level} · ${step.ms} ms`;
+    if (step.step === "identity_agent" && step.verdict) sub = `${step.verdict} · ${step.ms} ms`;
     if (step.step === "actions_agent") sub = step.allowed ? "proposed" : "refused by rules";
-    if (step.step === "composer" && step.citation_check && step.citation_check !== "passed") sub += " · citation fixed";
+    if (step.step === "composer" && step.citation_check && step.citation_check !== "passed") sub = `${step.ms} ms · citation fixed`;
     $("t-" + step.step).textContent = sub;
     if (step.step === "supervisor") {
       const r = step.route || [];
@@ -304,20 +358,22 @@
       else $("n-policy_agent").classList.add("skip");
       if (r.some(x => ["order", "risk", "action"].includes(x))) { lightRail("r-sup-ord", "--orders"); $("n-orders_agent").classList.add("working"); }
       else $("n-orders_agent").classList.add("skip");
+      if (!r.includes("identity") && !r.includes("risk")) $("n-identity_agent").classList.add("skip");
       if (!r.includes("risk")) $("n-risk_agent").classList.add("skip");
       if (!r.includes("action")) $("n-actions_agent").classList.add("skip");
     }
     if (step.step === "policy_agent") lightRail("r-pol-com", "--policy");
-    if (step.step === "orders_agent") {
-      if (!$("n-risk_agent").classList.contains("skip")) { lightRail("r-ord-rsk", "--risk"); $("n-risk_agent").classList.add("working"); }
-      else if (!$("n-actions_agent").classList.contains("skip")) { lightRail("r-ord-rsk", "--actions"); lightRail("r-rsk-act", "--actions"); $("n-actions_agent").classList.add("working"); }
-      else lightRail("r-tail-com", "--orders");
+    const at = CHAIN.indexOf(step.step);
+    if (at >= 0) {
+      // Light the rails up to the next agent that will run, or straight to the composer.
+      let next = at + 1;
+      while (next < CHAIN.length && $("n-" + CHAIN[next]).classList.contains("skip")) next++;
+      if (next < CHAIN.length) {
+        const color = COLORS[CHAIN[next]];
+        for (let i = at; i < next; i++) lightRail(CHAIN_RAILS[i], color);
+        $("n-" + CHAIN[next]).classList.add("working");
+      } else lightRail("r-tail-com", COLORS[step.step]);
     }
-    if (step.step === "risk_agent") {
-      if (!$("n-actions_agent").classList.contains("skip")) { lightRail("r-rsk-act", "--actions"); $("n-actions_agent").classList.add("working"); }
-      else lightRail("r-tail-com", "--risk");
-    }
-    if (step.step === "actions_agent") lightRail("r-tail-com", "--actions");
     if (step.step === "composer") $("map-status").textContent = "Done";
   }
 
@@ -363,6 +419,18 @@
       box.appendChild(ul);
     }
   }
+  function renderIdentity(idv) {
+    if (!idv || !idv.checks) return;
+    const box = $("risk");
+    if (box.querySelector(".placeholder")) box.replaceChildren();
+    const lvl = el("div", "risk-level", `Identity ${idv.verdict}`);
+    lvl.style.color = idv.verdict === "verified" ? "var(--orders)" : idv.verdict === "partial" ? "var(--risk)" : "var(--bad)";
+    box.appendChild(lvl);
+    const ul = el("ul");
+    idv.checks.forEach(c => ul.appendChild(el("li", null, `${c.passed ? "Passed" : "Failed"}: ${c.description}`)));
+    box.appendChild(ul);
+    box.appendChild(el("p", "note", "Consistency checks on made-up data, not identity verification."));
+  }
   function renderRisk(r) {
     const box = $("risk");
     if (!r || r.score === undefined) return;
@@ -373,6 +441,7 @@
     const g = el("div", "gauge"), mark = el("i"); mark.style.left = `calc(${r.score}% - 2px)`; g.appendChild(mark); box.appendChild(g);
     if (r.signals.length) { const ul = el("ul"); r.signals.forEach(s => ul.appendChild(el("li", null, `${s.reason} (+${s.points})`))); box.appendChild(ul); }
     else box.appendChild(el("p", "placeholder", "No risk signals on this order."));
+    if (r.rules_version) box.appendChild(el("p", "note", `Rules version ${r.rules_version}.`));
     box.appendChild(el("p", "note", "A rules screen on made-up data, not a fraud model. High risk blocks automatic retries."));
   }
 
@@ -406,12 +475,90 @@
           out.textContent = r.message || r.error || `Status ${res.status}`;
           out.style.color = r.status === "executed" ? "var(--ok)" : r.status === "rejected" ? "var(--muted)" : "var(--bad)";
           if (r.order) renderOrder(r.order);
+          loadHistory(a.orderId);
         } catch (e) { out.textContent = "Couldn't reach the server. Try again."; out.style.color = "var(--bad)"; }
       };
       ok.addEventListener("click", () => decide("approve"));
       no.addEventListener("click", () => decide("reject"));
       q.appendChild(li);
     });
+  }
+
+  // ---------- live screening ----------
+  const seen = new Set();
+  async function loadFeed() {
+    try {
+      const res = await fetch(`${BASE}/screening/recent`, { headers: HEADERS });
+      if (!res.ok) return;
+      renderFeed((await res.json()).decisions);
+    } catch { /* optional panel */ }
+  }
+  function renderFeed(rows) {
+    const body = $("feed"); body.replaceChildren();
+    if (!rows.length) { const tr = el("tr"); const td = el("td", "placeholder", "No screenings yet. Simulate some orders to watch them arrive."); td.colSpan = 6; tr.appendChild(td); body.appendChild(tr); return; }
+    rows.forEach(d => {
+      const key = d.id + (d.explanation ? "+" : "");
+      const tr = el("tr", seen.has(key) ? "" : "fresh"); seen.add(key);
+      const name = el("td"); const b = el("button", "link", d.orderId); b.type = "button";
+      b.addEventListener("click", () => loadHistory(d.orderId)); name.appendChild(b); tr.appendChild(name);
+      const out = el("td"); out.appendChild(el("span", "chip " + d.outcome, d.outcome)); tr.appendChild(out);
+      tr.appendChild(el("td", "num", String(d.score)));
+      tr.appendChild(el("td", "num", `${d.fastPathMs} ms`));
+      tr.appendChild(el("td", "num", d.lagMs != null ? `${(d.lagMs / 1000).toFixed(1)} s` : "–"));
+      tr.appendChild(el("td", "why", d.explanation || (d.outcome === "pass" ? "No note needed." : "Writing note…")));
+      body.appendChild(tr);
+    });
+  }
+  $("simulate").addEventListener("click", async () => {
+    const btn = $("simulate"); btn.disabled = true; btn.textContent = "Creating orders…";
+    try {
+      const res = await fetch(`${BASE}/simulate`, { method: "POST", headers: HEADERS, body: JSON.stringify({ count: 3 }) });
+      if (res.status === 429) throw new Error("rate");
+      btn.textContent = "Watching for decisions…";
+      // Poll a few times: the demo key is shared, so keep calls low.
+      for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 4000)); await loadFeed(); }
+    } catch (e) {
+      btn.textContent = e.message === "rate" ? "Demo limit reached, try in a minute" : "Couldn't reach the server";
+      await new Promise(r => setTimeout(r, 3000));
+    } finally { btn.disabled = false; btn.textContent = "Simulate 3 new orders"; }
+  });
+
+  // ---------- decision history (audit trail) ----------
+  const KIND = { screening: "Screened", agent_answer: "AI answered", action_proposed: "Action proposed",
+                 action_refused: "Action refused by rules", action_executed: "Approved and done",
+                 action_rejected: "Rejected by a person", action_blocked: "Blocked at approval" };
+  async function loadHistory(orderId) {
+    try {
+      const res = await fetch(`${BASE}/audit/${encodeURIComponent(orderId)}`, { headers: HEADERS });
+      if (!res.ok) return;
+      renderHistory(await res.json());
+    } catch { /* optional panel */ }
+  }
+  function renderHistory(data) {
+    $("history-title").textContent = `Decision history for ${data.orderId}`;
+    const box = $("history"); box.replaceChildren();
+    if (!data.entries.length) { box.appendChild(el("p", "placeholder", "No decisions recorded for this order yet.")); return; }
+    const ol = el("ol");
+    data.entries.forEach(e => {
+      const li = el("li");
+      const t = el("time", null, (e.at || "").slice(5, 19).replace("T", " ")); li.appendChild(t);
+      let what = `${KIND[e.kind] || e.kind}: ${e.outcome}`;
+      if (e.kind === "screening") what = `Screened: ${e.outcome} (score ${e.score})`;
+      li.appendChild(el("span", "what", `${what} · by ${e.actor}`));
+      const parts = [];
+      if (e.reason) parts.push(e.reason);
+      if (e.result) parts.push(e.result);
+      if (e.explanation) parts.push(e.explanation);
+      if (e.fastPathMs != null) parts.push(`rules ran in ${e.fastPathMs} ms`);
+      parts.push(e.rulesVersion);
+      if (e.model) parts.push(`model ${e.model}`);
+      if (e.promptVersion) parts.push(`prompt ${e.promptVersion}`);
+      if (e.promptVersions) parts.push(`prompts ${Object.values(e.promptVersions).join(", ")}`);
+      if (e.citationCheck && e.citationCheck !== "passed") parts.push(`citation ${e.citationCheck}`);
+      li.appendChild(el("span", "detail", parts.filter(Boolean).join(" · ")));
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
   }
 
   // ---------- asking ----------
@@ -425,6 +572,8 @@
     renderTimeline(result.trace, result.usage, result.latency_ms);
     if (result.order) renderOrder(result.order);
     if (result.risk) renderRisk(result.risk);
+    if (result.identity && !result.risk) renderIdentity(result.identity);
+    if (result.route && result.route.order_id) loadHistory(result.route.order_id);
     if (result.session && result.session.active_order) {
       const m = $("memory"); m.replaceChildren("Following ", el("b", null, result.session.active_order), ". Say “it” to mean this order.");
     }
@@ -486,6 +635,7 @@
   });
   function addHint() { const d = el("div", "empty"); d.id = "empty"; d.appendChild(el("p", null, "New conversation. The agent no longer remembers the previous order.")); return d; }
   loadQueue();
+  loadFeed();
 </script>
 </body>
 </html>

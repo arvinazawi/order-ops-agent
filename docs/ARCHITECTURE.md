@@ -57,6 +57,28 @@ supervisor ── model returns a JSON plan (strict schema) ── guardrails.va
 | Citation guard after the composer | Live evals showed made-up sections despite the prompt rule; code check + one retry + strip. | Up to one extra model call when it triggers (shown in the trace). |
 | MCP server without an approve tool | Agents can be reused from Claude Code, but approval stays human. | Approvals need the console. |
 
+## Version 3: real-time screening, audit trail, identity
+
+```
+order written ──► Cosmos DB "orders" ──change feed──► screen_orders (Function)
+                                                        │ fast path, code only (~0.05 ms)
+                                                        │   identity checks + risk rules → pass / review / hold
+                                                        ├─► "decisions": screening entry (inputs, rules version, timings)
+                                                        │ slow path, only for review / hold
+                                                        └─► model writes analyst note → same entry (model, prompt version)
+```
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| Decide with code on the hot path, AI off it | Decisions must be fast, repeatable and explainable; a model is slow, costs per call and can vary. | The AI note arrives a second or two after the decision. |
+| Cosmos DB change feed instead of calling screening from the API | Every write path (API, seed script, approvals) is screened, nothing to forget; scales with partitions. | ~0.6 s delivery delay (poll interval). Inline rules in the order API if sub-100 ms is required. |
+| Decision id = order id + document version (`_ts`), written with upsert | Change feed delivery is at-least-once; a retry overwrites, never duplicates. | A version that changes twice within a second is screened once per delivered version. |
+| AI notes only for review and hold | Analysts read those; a pass needs no note. Cuts model calls by roughly the pass rate. | No narrative for passes (the signals are still recorded). |
+| Audit trail in its own container, partitioned by order | "Show me everything about ORD-1009" is a single-partition query. | Cross-order audit queries (all holds today) are cross-partition; fine at this size, a change-feed export to analytics at scale. |
+| Rules version and prompt version (hash of the prompt text) on every entry | Reproducibility: which rules and which prompt produced this decision or answer. | Must bump RULES_VERSION when rules change (CI could enforce it). |
+| Identity as a separate agent that feeds risk | Same shape as calling a real verification service later; the risk score shows identity as a named, weighted signal. | Synthetic checks only; it is a consistency check, not identity verification. |
+| Simulated orders carry a 24-hour TTL | Public demo cleans itself up. | Seeded orders have no TTL (container default -1). |
+
 ## Observability
 
 Every response includes a `trace` (each step, its time and tokens) and `usage` (model calls, tokens, estimated cost). The Function also writes one structured `orchestrator_run` log line per request, so Application Insights can answer "what is p95 latency by route?" or "how much did yesterday cost?" with a KQL query:

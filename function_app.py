@@ -4,6 +4,12 @@ POST /api/chat          {"question": "...", "sessionId": "..."}  -> full JSON re
 POST /api/chat/stream   same body -> NDJSON: one line per agent step as it finishes, then the final result
 POST /api/approve       {"actionId", "orderId", "decision": "approve"|"reject", "approver"}
 GET  /api/actions/pending                                     -> the approvals queue
+POST /api/simulate      {"count": 1-5}                         -> creates synthetic orders
+GET  /api/screening/recent                                     -> latest real-time screening decisions
+GET  /api/audit/{orderId}                                      -> the decision audit trail for one order
+
+Change feed trigger on the "orders" container: every new or changed order is screened
+in milliseconds (fast path), then the model writes an analyst explanation (slow path).
 
 Uses the Functions HTTP streaming extension (FastAPI request/response types), so the
 console can show each agent working while the request is still running.
@@ -20,8 +26,9 @@ from azure.search.documents import SearchClient
 from azurefunctions.extensions.http.fastapi import JSONResponse, Request, StreamingResponse
 from openai import OpenAI
 
-from orderops import guardrails
+from orderops import guardrails, screening
 from orderops.agents import decide_action
+from orderops.simulate import make_orders
 from orderops.graph import build_graph
 from orderops.llm import AzureOpenAILLM
 from orderops.repository import ConflictError, CosmosOrderRepository
@@ -50,9 +57,11 @@ repo = CosmosOrderRepository(
     database=os.environ.get("COSMOS_DATABASE", "orderops"),
 )
 
+llm = AzureOpenAILLM(openai_client, os.environ["CHAT_DEPLOYMENT"])
+
 # Built once per worker and reused for every request.
 graph = build_graph(
-    llm=AzureOpenAILLM(openai_client, os.environ["CHAT_DEPLOYMENT"]),
+    llm=llm,
     retriever=AzureSearchRetriever(search_client),
     repo=repo,
 )
@@ -152,3 +161,53 @@ async def approve(req: Request) -> JSONResponse:
 async def pending_actions(req: Request) -> JSONResponse:
     rows = await asyncio.to_thread(repo.list_pending_actions, 20)
     return JSONResponse({"pending": json.loads(json.dumps(rows, default=str))})
+
+
+@app.route(route="simulate", methods=["POST"])
+async def simulate(req: Request) -> JSONResponse:
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    count = max(1, min(int((body or {}).get("count", 3) or 3), 5))  # small batches: this is a public demo
+    created = []
+    for order in make_orders(count):
+        await asyncio.to_thread(repo.create_order, order)
+        created.append({"id": order["id"], "profile": order["profile"], "createdAt": order["createdAt"]})
+    logging.info("simulate %s", json.dumps({"count": count}))
+    return JSONResponse({"created": created})
+
+
+@app.route(route="screening/recent", methods=["GET"])
+async def screening_recent(req: Request) -> JSONResponse:
+    rows = await asyncio.to_thread(repo.recent_decisions, "screening", 15)
+    return JSONResponse({"decisions": json.loads(json.dumps(rows, default=str))})
+
+
+@app.route(route="audit/{order_id}", methods=["GET"])
+async def audit_trail(req: Request) -> JSONResponse:
+    order_id = str(req.path_params.get("order_id", "")).upper()
+    if not guardrails.find_order_ids(order_id):
+        return _error("Give an order ID like ORD-1003.", 400)
+    rows = await asyncio.to_thread(repo.list_decisions, order_id, 50)
+    return JSONResponse({"orderId": order_id, "entries": json.loads(json.dumps(rows, default=str))})
+
+
+@app.cosmos_db_trigger(arg_name="docs", connection="CosmosDB", database_name="orderops",
+                       container_name="orders", lease_container_name="leases",
+                       create_lease_container_if_not_exists=False, feed_poll_delay=1000)
+def screen_orders(docs: func.DocumentList) -> None:
+    """Fast path first for the whole batch, then explanations for the orders an analyst will look at."""
+    decisions = []
+    for d in docs:
+        order = json.loads(d.to_json())
+        doc = screening.screen(order, repo)
+        decisions.append(doc)
+        logging.info("screening %s", json.dumps({k: doc[k] for k in ("orderId", "outcome", "score",
+                                                                     "fastPathMs", "lagMs")}))
+    for doc in decisions:
+        if doc["outcome"] in ("review", "hold"):  # don't spend tokens explaining a pass
+            try:
+                screening.explain(doc, llm, repo)
+            except Exception:
+                logging.exception("explanation failed for %s; the decision stands", doc["orderId"])

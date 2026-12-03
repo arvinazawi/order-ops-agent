@@ -191,7 +191,7 @@ def test_risk_question_routes_through_risk_agent():
     r = run(graph, "Is ORD-1009 suspicious?")
     assert r["route"]["intents"] == ["order", "risk"]
     assert r["risk"]["level"] == "high" and r["risk"]["score"] >= 60
-    assert steps(r) == ["supervisor", "orders_agent", "risk_agent", "composer"]
+    assert steps(r) == ["supervisor", "orders_agent", "identity_agent", "risk_agent", "composer"]
 
 
 def test_risk_scores_are_explained():
@@ -293,3 +293,44 @@ def test_citation_removed_when_retry_still_invents():
 def test_real_rule_citations_are_kept():
     assert guardrails.unsupported_citations("Limit reached (Section 2.2).",
                                             '{"reason": "limit 2, Section 2.2"}') == set()
+
+
+# ---------- identity agent ----------
+
+def test_identity_question_runs_identity_only():
+    graph, *_ = make()
+    r = run(graph, "Does the identity on ORD-1009 check out?")
+    assert r["route"]["intents"] == ["order", "identity"]
+    assert r["identity"]["verdict"] == "unverified"
+    assert "risk_agent" not in steps(r)
+
+
+def test_identity_feeds_risk_score():
+    from orderops import risk
+    repo = seeded_repo()
+    out = risk.assess(repo.get_order("ORD-1010"))
+    assert any("identity partial" in s["reason"] for s in out["signals"])
+    assert out["rules_version"]
+
+
+# ---------- audit trail ----------
+
+def test_actions_and_approvals_are_audited():
+    from orderops.service import ask
+    graph, _, _, repo = make()
+    res = ask(graph, repo, "Please retry ORD-1003", "audit-test-01")
+    act = res["pending_action"]
+    decide_action(repo, act["id"], act["orderId"], "approve", "lead@contoso.test")
+    kinds = [d["kind"] for d in repo.list_decisions("ORD-1003")]
+    assert {"action_proposed", "action_executed", "agent_answer"} <= set(kinds)
+    executed = next(d for d in repo.list_decisions("ORD-1003") if d["kind"] == "action_executed")
+    assert executed["actor"] == "lead@contoso.test" and executed["rulesVersion"]
+    answer = next(d for d in repo.list_decisions("ORD-1003") if d["kind"] == "agent_answer")
+    assert answer["promptVersions"]["composer"].startswith("p-")
+
+
+def test_refused_action_is_audited_with_reason():
+    graph, _, _, repo = make()
+    run(graph, "Retry ORD-1004 again")
+    refused = [d for d in repo.list_decisions("ORD-1004") if d["kind"] == "action_refused"]
+    assert refused and "2.2" in refused[0]["reason"]
